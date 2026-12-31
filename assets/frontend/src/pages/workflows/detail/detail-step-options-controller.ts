@@ -36,7 +36,9 @@ import {
 import { isTruthy } from "@/lib/utils/unknown-values";
 import { UNKNOWN_POSITION, type WorkflowVariablesContext } from "@/pages/workflows/detail/detail-variable-filter";
 import {
+  connectionSelectOption,
   extensionConnectionEligibility,
+  extensionConnectionSetupHref,
   operationConnectionTypeIds,
 } from "@/pages/workflows/detail/detail-extension-connection";
 import {
@@ -400,9 +402,8 @@ export function useWorkflowStepOptionsController(ctx: Record<string, any>) {
     objectOrEmpty(extensionInstallContractQuery.data).install_state,
   );
   const setupExtensionId = textOrEmpty(objectOrEmpty(extensionInstallContractQuery.data).extension_id);
-  const connectorConnectionSetupHref = selectedProjectId && setupExtensionId
-    && extensionInstallContractQuery.isSuccess && extensionInstallAvailability === "active"
-    ? `/extensions/${encodeURIComponent(setupExtensionId)}?project_id=${encodeURIComponent(selectedProjectId)}#installed`
+  const connectorConnectionSetupHref = extensionInstallContractQuery.isSuccess && extensionInstallAvailability === "active"
+    ? extensionConnectionSetupHref(setupExtensionId, textOrEmpty(selectedProjectId))
     : "";
   const selectedExtensionReleaseId = textOrEmpty(
     objectOrEmpty(extensionInstallContractQuery.data).release_id,
@@ -615,36 +616,12 @@ export function useWorkflowStepOptionsController(ctx: Record<string, any>) {
   const connectorConnectionOptions = useMemo(
     () =>
       uniqueSelectOptions([
-        ...connectorConnectionRows.map((row) => {
-          const eligibility = extensionConnectionEligibility(row, {
+        ...connectorConnectionRows.map((row) =>
+          connectionSelectOption(row, {
             connectionTypeIds: selectedOperationConnectionTypeIds,
             requiredScopes: selectedOperationRequiredScopes,
-          }, t);
-          return {
-            value: textOrEmpty(
-              row.connection_id ||
-                row.connector_install_id ||
-                row.extension_install_id,
-            ),
-            disabled: eligibility.applicable && !eligibility.allowed,
-            label: (() => {
-            const displayName =
-              textOrEmpty(
-                row.display_name ||
-                  row.connection_id ||
-                  row.connector_install_id ||
-                  row.extension_install_id,
-              ) || t("react.workflows.display_project_connection", "Project connection");
-            const connectedEmail = textOrEmpty(row.connected_email);
-            const accountName = connectedEmail && connectedEmail !== displayName
-              ? `${displayName} (${connectedEmail})`
-              : displayName;
-            return eligibility.optionSuffix
-              ? `${accountName} — ${eligibility.optionSuffix}`
-              : accountName;
-          })(),
-          };
-        }),
+          }, t),
+        ),
         ...(preserveSelectedInstallOptions
           ? [
               {

@@ -32,9 +32,9 @@ EVENT_DISPATCH_ALLOWED_STATUSES = {
 }
 
 EVENT_DISPATCH_ALLOWED_TRANSITIONS: dict[str, set[str]] = {
-    "matched": {"matched", "queued", "skipped", "failed", "succeeded"},
+    "matched": {"matched", "queued", "skipped", "failed", "succeeded", "dead_lettered"},
     "queued": {"queued", "dispatching", "succeeded", "failed", "dead_lettered"},
-    "dispatching": {"dispatching", "succeeded", "failed", "dead_lettered"},
+    "dispatching": {"dispatching", "succeeded", "skipped", "failed", "dead_lettered"},
     "failed": {"failed", "queued", "dead_lettered"},
     "dead_lettered": {"dead_lettered", "queued"},
     "succeeded": {"succeeded"},

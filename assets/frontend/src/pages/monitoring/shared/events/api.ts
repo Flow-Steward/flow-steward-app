@@ -80,6 +80,8 @@ export type EventCommandRecord = Record<string, unknown> & {
 
 export type EventDispatchRecord = Record<string, unknown> & {
   dispatch_id?: string;
+  target?: string;
+  reason_detail?: string | null;
   status?: string;
   status_label?: string;
   status_tone?: string;

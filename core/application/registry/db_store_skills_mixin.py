@@ -38,7 +38,7 @@ class RegistryDBStoreSkillsMixin:
     _log_change_cur: Callable[[Any, str, str, str, dict, str], None]
     _trigger_public_contract_projection_sync: Callable[[], None]
     _exists: Callable[[str, str, str], bool]
-    _build_contract_schema: Callable[[list[dict]], dict]
+    _build_contract_schema: Callable[..., dict]
     get_data_contract: Callable[[str], dict | None]
 
     @staticmethod
@@ -391,7 +391,7 @@ class RegistryDBStoreSkillsMixin:
             "expected_outputs": expected_outputs,
         }
         input_schema = self._build_contract_schema(expected_inputs)
-        output_schema = self._build_contract_schema(expected_outputs)
+        output_schema = self._build_contract_schema(expected_outputs, default_required=True)
         has_skill_type = self._column_exists("registry_skills", "skill_type")
         has_builder_metadata = self._column_exists("registry_skills", "builder_metadata_jsonb")
         has_deleted_at = self._column_exists("registry_skills", "deleted_at")
@@ -677,11 +677,30 @@ class RegistryDBStoreSkillsMixin:
 
                        UNION
 
+                       -- A block left behind by a deleted agent, or by an agent
+                       -- that no longer has the skill, holds nothing unless a
+                       -- step names it, and no product surface could clear it.
                        SELECT 'published_block'::text AS dependency_kind,
                               block_key::text AS dependency_id
-                       FROM registry_published_block_contracts
+                       FROM registry_published_block_contracts blocks
                        WHERE source_kind = 'agent'
                          AND split_part(source_ref, '::', 2) = %s
+                         AND EXISTS (
+                             SELECT 1
+                             FROM registry_agents owner
+                             WHERE owner.agent_id = split_part(blocks.source_ref, '::', 1)
+                         )
+                         AND NOT (
+                             blocks.projection_mode = 'derived'
+                             AND blocks.sync_status = 'orphaned'
+                             AND NOT blocks.enabled
+                             AND NOT EXISTS (
+                                 SELECT 1
+                                 FROM registry_workflow_steps step
+                                 WHERE step.override->>'published_block_key' = blocks.block_key
+                                    OR step.override->>'block_key' = blocks.block_key
+                             )
+                         )
                    ) dependencies
                    ORDER BY dependency_kind, dependency_id
                    LIMIT %s""",
@@ -811,7 +830,7 @@ class RegistryDBStoreSkillsMixin:
             raise KeyError(f"Skill '{skill_id}' not found")
         self._assert_skill_anchor_mutable(snapshot)
         outputs = resolve_own_structures(skill_id, "output", outputs, self.get_data_contract)
-        schema = self._build_contract_schema(outputs)
+        schema = self._build_contract_schema(outputs, default_required=True)
         with self._transaction() as cur:
             write_own_structures(cur, skill_id, "output", outputs)
             cur.execute("DELETE FROM registry_skill_outputs WHERE skill_id = %s", (skill_id,))

@@ -121,7 +121,8 @@ export default function WorkflowSettingsSurface({ workflowId, projectId, tab, on
   const ready = detail.isSuccess && contract.isSuccess;
   const settingsLoaderShown = useLoaderDelay(!loadError && !ready);
   return <>
-    <div hidden={!active} inert={!active}>
+    {/* A grid item: without min-w-0 one long option label widens the tab past a phone screen. */}
+    <div className="min-w-0" hidden={!active} inert={!active}>
       {loadError ? <DsAlert title={t("react.workflows.workflow_unavailable", "Workflow unavailable")} tone="danger">{loadError.message}</DsAlert> : !ready || settingsLoaderShown ? (settingsLoaderShown ? <DsLoader variant="wide-block" label={t("registry.workflow_detail.loading", "Loading…")} /> : null) : <div className="flex flex-col gap-3">
         {/* A save that landed says so inside its button; only a failure stays on screen. */}
         {saveError && saveConflict ? (

@@ -24,7 +24,7 @@ import {
   toggleRegistryEntity,
 } from "@/pages/registry/shared/api";
 import type { StructureKind } from "@/pages/registry/shared/structure-model";
-import { registryConflictFromError, type RegistryConflict } from "@/pages/registry/shared/registry-conflict";
+import { registryConflictFromError, registryDeleteErrorMessage, type RegistryConflict } from "@/pages/registry/shared/registry-conflict";
 import { buildGridConfig } from "@/pages/registry/shared/catalog-grid-config";
 import { McpToolDeletePlanModal } from "@/pages/registry/shared/mcp-tool-delete-plan-modal";
 import {
@@ -137,6 +137,7 @@ export function RegistryCatalogSurface({
   const statusFilter = activeFilters.status || "";
   const [rowMenu, setRowMenu] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
+  const [deleteError, setDeleteError] = useState("");
   const [message, setMessage] = useState("");
   const [mcpDeletePlan, setMcpDeletePlan] = useState<McpProjectedToolDeletePlan | null>(null);
   const [mcpDeleteError, setMcpDeleteError] = useState("");
@@ -455,6 +456,7 @@ export function RegistryCatalogSurface({
         })());
         return;
       }
+      setDeleteError("");
       setDeleteTarget(entityId);
     }
   }
@@ -464,6 +466,7 @@ export function RegistryCatalogSurface({
       return;
     }
     setMessage("");
+    setDeleteError("");
     setPending("delete");
     try {
       await deleteRegistryEntity(endpoint, deleteTarget);
@@ -471,9 +474,7 @@ export function RegistryCatalogSurface({
       setDeleteTarget(null);
       await refreshList();
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : t("react.registry.failed_to_delete_entity", "Failed to delete entity."));
-      // The reason is shown on the page, under this dialog.
-      setDeleteTarget(null);
+      setDeleteError(registryDeleteErrorMessage(error, t));
     } finally {
       setPending(null);
     }
@@ -699,7 +700,11 @@ export function RegistryCatalogSurface({
         <DsDialog
           busy={pending === "delete"}
           closeLabel={t("react.registry.close_delete_confirmation", "Close delete confirmation")}
-          description={deleteUses ? t("react.registry.structure_delete_in_use", "This structure is in use and cannot be deleted.") : t("react.registry.the_entry_is_removed_from_this_registry_anything_already_referencing_it_keeps_its_recorded_copy", "The entry is removed from this registry. Anything already referencing it keeps its recorded copy.")}
+          description={deleteUses
+            ? t("react.registry.structure_delete_in_use", "This structure is in use and cannot be deleted.")
+            : endpoint === "/api/skills"
+            ? t("react.registry.delete_skill_description", "The skill is removed from this registry. A skill that an agent or a workflow step still uses can’t be deleted.")
+            : t("react.registry.the_entry_is_removed_from_this_registry_anything_already_referencing_it_keeps_its_recorded_copy", "The entry is removed from this registry. Anything already referencing it keeps its recorded copy.")}
           eyebrow={t("trash.category.registry", "Registry")}
           footer={
             <>
@@ -728,7 +733,7 @@ export function RegistryCatalogSurface({
         >
           {deleteUses
             ? <DsAlert tone="warning" title={t("react.registry.structure_delete_in_use_help", "Remove it from these first: {names}", { names: deleteUses })} />
-            : <DsAlert tone="danger" title={t("react.registry.this_moves_value0_to_trash", "This moves {value0} to Trash.", { value0: deleteTarget || t("react.registry.display_the_entry", "the entry") })} />}
+            : <DsAlert tone="danger" title={deleteError || t("react.registry.this_moves_value0_to_trash", "This moves {value0} to Trash.", { value0: deleteTarget || t("react.registry.display_the_entry", "the entry") })} />}
         </DsDialog>
 
         {renderWhen(effectiveReadOnly, (

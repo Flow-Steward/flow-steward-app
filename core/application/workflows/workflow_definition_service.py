@@ -23,6 +23,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Any
 
+from core.application.registry.output_contract_fields import INVALID_STEP_OUTPUT_CONTRACT_CODE
 from core.application.workflows.execution_graph import (
     EXECUTION_GRAPH_SCHEMA_VERSION,
     EXECUTION_GRAPH_SETTING,
@@ -393,8 +394,8 @@ def apply_workflow_changes(
     issues caused by dependencies changing outside the definition. A repair
     must resolve all blocking issues atomically; incomplete edits require the
     workflow to be disabled first. A disabled workflow stores an incomplete
-    definition
-    together with its issues. Either way the set is one write and
+    definition together with its issues, except a step whose declared outputs
+    cannot be used: no editor or run could read it. Either way the set is one write and
     one revision, or no write at all. Authorization and scope are the caller's
     checks, made before this call.
     """
@@ -485,6 +486,12 @@ def _judge_and_write(
             + authoring_issues
             + interface_issues
             + [issue for issue in structural if issue["code"] == HOOK_ROOT_ONLY_CODE]
+            # No editor or run can read a step whose declared outputs are unusable.
+            + [
+                issue
+                for issue in readiness_after
+                if issue.get("code") == INVALID_STEP_OUTPUT_CONTRACT_CODE
+            ]
         )
     )
     if dry_run:

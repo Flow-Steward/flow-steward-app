@@ -131,7 +131,12 @@ def build_background_poll_ports() -> Any:
 
 
 def build_provider_event_dispatch_sweep() -> Callable[[], Any] | None:
-    """The worker's periodic sweep of pending provider-event dispatch records."""
+    """The worker's periodic sweep of event work that no attempt finished.
+
+    It starts the workflows of pending provider-event dispatch records, then
+    delivers the notification dispatches an operator redrove.
+    """
+    from core.application.notifications.redrive import deliver_redriven_dispatches
     from core.application.workflows.provider_event_delivery import (
         build_provider_event_dispatch_sweep as build_sweep,
     )
@@ -139,6 +144,7 @@ def build_provider_event_dispatch_sweep() -> Callable[[], Any] | None:
     return build_sweep(
         str(CONFIG.get("fs_observability_dsn") or CONFIG.get("fs_db_dsn") or ""),
         enqueue_task_factory=lambda bl: create_enqueue_task_handler(get_logger=lambda: bl),
+        deliver_redriven=deliver_redriven_dispatches,
     )
 
 

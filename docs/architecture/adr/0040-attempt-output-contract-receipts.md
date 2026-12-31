@@ -44,8 +44,13 @@ derived contracts. Only a `derived` contract with `derived_from_kind=field_shape
 an exact field-name reference, matching generic `json`/`list` kind, and schema
 identical to the existing generated default is treated as formatting metadata.
 Legacy Skill metadata aliases are normalized only when the host row's complete
-schema exactly equals its existing contract-schema builder applied to those rows.
-Manual invalid JSON Schema remains a resolution error. Neither receipt consumers
+schema equals its existing contract-schema builder applied to those rows. The
+comparison ignores `required`, provided it names only declared outputs: skills
+saved without the flag stored required rows beside a schema that omitted them
+(2026-12-31 amendment). Manual invalid JSON Schema remains a resolution error.
+An unusable declaration is reported as the validation issue
+`workflow.step_output_contract_invalid`, which refuses a definition change even
+on a disabled workflow; a failed lookup stays a server error. Neither receipt consumers
 nor terminal collection reload these linked declarations.
 
 Authored output descriptions are captured as presentation metadata in the same

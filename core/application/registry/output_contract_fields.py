@@ -19,8 +19,8 @@ def response_field_json_schema(
         return schema
 
     schema: dict[str, Any]
-    if normalized == "number":
-        schema = {"type": "number"}
+    if normalized in {"number", "integer"}:
+        schema = {"type": normalized}
     elif normalized == "boolean":
         schema = {"type": "boolean"}
     elif normalized in {"json", "object"}:
@@ -52,6 +52,18 @@ class OutputContractResolutionError(ValueError):
     """The selected output authority could not be resolved consistently."""
 
 
+class InvalidOutputDeclarationError(OutputContractResolutionError):
+    """An author's declaration is at fault, not a failed lookup.
+
+    The author can repair it, so callers report it as a validation issue; every
+    other resolution error stays a server failure.
+    """
+
+
+#: Readiness issue of a step whose output declaration cannot be used.
+INVALID_STEP_OUTPUT_CONTRACT_CODE = "workflow.step_output_contract_invalid"
+
+
 def _canonical(value: Any) -> str:
     return json.dumps(
         value, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False
@@ -71,14 +83,14 @@ def _check_schema_text(canonical_schema: str) -> None:
     Draft202012Validator.check_schema(json.loads(canonical_schema))
 
 
+#: Every type name the contract editor accepts, as its JSON Schema type.
 _TYPE_ALIASES = {
-    **dict.fromkeys(("text", "paragraph", "select", "secret"), "string"),
-    "json": "object",
-    "list": "array",
+    **dict.fromkeys(("text", "paragraph", "select", "secret", "str"), "string"),
+    **dict.fromkeys(("json", "dict", "map", "file"), "object"),
+    **dict.fromkeys(("list", "tuple", "set"), "array"),
+    **dict.fromkeys(("float", "decimal"), "number"),
     "bool": "boolean",
     "int": "integer",
-    "float": "number",
-    "file": "object",
 }
 
 
@@ -86,7 +98,7 @@ def _type(value: Any) -> str:
     raw = str(value or "string").strip().lower()
     normalized = _TYPE_ALIASES.get(raw, raw)
     if normalized not in {"string", "number", "integer", "boolean", "array", "object", "null"}:
-        raise OutputContractResolutionError(f"Unsupported output type '{raw}'")
+        raise InvalidOutputDeclarationError(f"Unsupported output type '{raw}'")
     return normalized
 
 
@@ -96,7 +108,7 @@ def _declaration_views(row: dict, schema: dict | None) -> tuple[str, dict, dict]
     normalized = _type(raw_type)
     authored = schema if schema is not None else row.get("contract_schema")
     if authored is not None and not isinstance(authored, dict):
-        raise OutputContractResolutionError("Invalid output declaration schema")
+        raise InvalidOutputDeclarationError("Invalid output declaration schema")
     if authored is not None:
         declaration = authored
     elif raw_type == "json":
@@ -109,7 +121,8 @@ def _declaration_views(row: dict, schema: dict | None) -> tuple[str, dict, dict]
         # existing presentation annotation may be supplied alongside it.
         response = {"description": description} if description else {}
     else:
-        response = response_field_json_schema(raw_type, description, authored)
+        # The normalized type keeps the requested format equal to the validated one.
+        response = response_field_json_schema(normalized, description, authored)
     declaration_text = _canonical(declaration)
     response_text = _canonical(response)
     declaration = json.loads(declaration_text)
@@ -126,7 +139,7 @@ def _declaration_views(row: dict, schema: dict | None) -> tuple[str, dict, dict]
     else:
         producer_type = normalized
         if declared_types and precise_types != {normalized}:
-            raise OutputContractResolutionError(f"Conflicting output type for '{row.get('name')}'")
+            raise InvalidOutputDeclarationError(f"Conflicting output type for '{row.get('name')}'")
     return producer_type, declaration, response
 
 
@@ -146,7 +159,7 @@ def _without_description(schema: dict) -> dict:
 def _merge_declaration_views(existing: dict, field_type: str, declaration: dict, response: dict):
     previous_type = existing["type"]
     if previous_type != field_type and "json" not in {previous_type, field_type}:
-        raise OutputContractResolutionError(f"Conflicting output type for '{existing['name']}'")
+        raise InvalidOutputDeclarationError(f"Conflicting output type for '{existing['name']}'")
     merged_type = field_type if previous_type == "json" else previous_type
     previous_schema = existing["contract_schema"]
     previous_response = existing["response_schema"]
@@ -181,10 +194,17 @@ def _merge_declaration_views(existing: dict, field_type: str, declaration: dict,
 def add_output_declaration(
     fields: dict[str, dict], row: dict, source: str, source_id: str, schema: dict | None = None
 ) -> None:
+    from jsonschema.exceptions import SchemaError
+
     name = str(row.get("name") or "").strip()
     if not name:
-        raise OutputContractResolutionError("Output declaration has no name")
-    field_type, declaration, response = _declaration_views(row, schema)
+        raise InvalidOutputDeclarationError("Output declaration has no name")
+    try:
+        field_type, declaration, response = _declaration_views(row, schema)
+    except SchemaError as exc:
+        raise InvalidOutputDeclarationError(
+            f"Output '{name}' has an invalid JSON Schema: {str(exc.message)[:200]}"
+        ) from exc
     existing = fields.get(name)
     if existing:
         field_type, declaration, response = _merge_declaration_views(

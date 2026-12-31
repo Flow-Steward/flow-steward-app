@@ -15,7 +15,6 @@ import {
   formatJson,
   triggerUiFieldPath,
   triggerUiFields,
-  triggerUiFieldWidget,
   webhookCurlExample,
   type WorkflowWebhookTrigger,
 } from "@/pages/workflows/detail/detail-helpers";
@@ -56,6 +55,7 @@ import {
   type WebhookExpectedInput,
   type WorkflowTriggersSurfaceContext,
 } from "@/pages/workflows/detail/detail-triggers-parts";
+import { ProviderTriggerField } from "@/pages/workflows/detail/detail-trigger-field";
 import { SettingsSection, TriggerChoice } from "@/pages/workflows/detail/detail-triggers-sections";
 
 import "./detail-triggers.css";
@@ -102,6 +102,7 @@ export function WorkflowTriggersSurface({
     providerTriggers,
     resetProviderTriggerDrafts,
     resetWebhookEditorDrafts,
+    selectedProjectId,
     selectedProviderCatalogEntry,
     selectedProviderTrigger,
     setProviderTriggerCatalogIdDraft,
@@ -367,39 +368,17 @@ export function WorkflowTriggersSurface({
     const readiness = editingProvider ? providerReadiness(selectedProviderTriggerView, t) : null;
     const renderField = (field: ProviderTriggerUiField) => {
       const fieldPath = triggerUiFieldPath(field);
-      const widget = triggerUiFieldWidget(field);
-      const currentValue = providerTriggerFormDraft[fieldPath];
-      const label = firstStringFromUnknownValue([field.label, fieldPath]);
-      const isRequired = Boolean(required?.has(fieldPath));
-      const update = (value: unknown) => setProviderTriggerFormDraft((current: Record<string, unknown>) => ({ ...current, [fieldPath]: value }));
-      if (widget === "boolean" || widget === "checkbox") {
-        return (
-          <DsCheckbox checked={Boolean(currentValue)} disabled={providerDisabled} key={fieldPath} onChange={update}>
-            {label}
-          </DsCheckbox>
-        );
-      }
-      if (widget === "select") {
-        const options = Array.isArray(field.options) ? field.options : [];
-        return (
-          <label className="block text-xs fs-ink-secondary" key={fieldPath}>
-            <span>{label}{isRequired ? <span aria-hidden="true" className="fs-required">*</span> : null}</span>
-            <select className="fs-input mt-1 w-full" disabled={providerDisabled} onChange={(event) => update(event.target.value)} value={firstStringFromUnknownValue([currentValue, ""])}>
-              <option value="">{t("react.workflows.select_value", "Select value")}</option>
-              {options.map((option) => (
-                <option key={`${fieldPath}:${firstStringFromUnknownValue([option.value, ""])}`} value={firstStringFromUnknownValue([option.value, ""])}>
-                  {firstStringFromUnknownValue([option.label, option.value, ""])}
-                </option>
-              ))}
-            </select>
-          </label>
-        );
-      }
       return (
-        <label className="block text-xs fs-ink-secondary" key={fieldPath}>
-          <span>{label}{isRequired ? <span aria-hidden="true" className="fs-required">*</span> : null}</span>
-          <input className="fs-input mt-1 w-full" disabled={providerDisabled} onChange={(event) => update(event.target.value)} placeholder={field.placeholder} value={firstStringFromUnknownValue([currentValue, ""])} />
-        </label>
+        <ProviderTriggerField
+          disabled={providerDisabled}
+          extensionId={firstStringFromUnknownValue([selectedProviderCatalogEntryView.extension_id, ""])}
+          field={field}
+          key={`${selectedProviderCatalogEntryView.catalog_id}:${fieldPath}`}
+          onChange={(value) => setProviderTriggerFormDraft((current: Record<string, unknown>) => ({ ...current, [fieldPath]: value }))}
+          projectId={firstStringFromUnknownValue([selectedProjectId, ""])}
+          required={Boolean(required?.has(fieldPath))}
+          value={providerTriggerFormDraft[fieldPath]}
+        />
       );
     };
     return (

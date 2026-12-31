@@ -18,6 +18,10 @@ record ``failed``; one that commits later finds the job already queued.
 Unfinished records are picked up by :func:`sweep_pending_provider_event_dispatches`,
 which a worker runs periodically; the normal path right after the poll
 transaction calls the same :func:`dispatch_provider_event`.
+
+The daily retention pass deletes finished events and leaves one marker per event
+in ``provider_webhook_deliveries`` (:func:`provider_event_marker_key`), so a
+``source_id`` the provider sends again after that is still a replay.
 """
 
 from __future__ import annotations
@@ -106,6 +110,16 @@ def provider_trigger_delivery_key(project_id: str, workflow_id: str, task_id: st
     return "|".join((project_id, workflow_id, task_id))
 
 
+def provider_event_marker_key(project_id: str, provider_key: str, source_id: str) -> str:
+    """The delivery key of an event retention has removed: it names no workflow.
+
+    ``retention_event_repository._delete_or_count_finished_provider_events`` writes it.
+    """
+    return provider_trigger_delivery_key(
+        project_id, "", provider_trigger_task_id(provider_key, source_id)
+    )
+
+
 def record_provider_event(
     bl: Any,
     *,
@@ -120,8 +134,9 @@ def record_provider_event(
     """Store the event once and one pending dispatch record per matched trigger.
 
     Runs inside the caller's transaction when one is open on ``bl`` (the poll
-    transaction), otherwise in its own. A replay of a stored ``source_id``
-    writes nothing and returns ``new=False``.
+    transaction), otherwise in its own. A replay of a ``source_id`` that is
+    stored, or was stored until retention removed it, writes nothing and returns
+    ``new=False``.
     """
     task_id = provider_trigger_task_id(provider_key, source_id)
     with transaction_connection(bl.conn) as conn, conn.cursor() as cur:
@@ -151,6 +166,16 @@ def record_provider_event(
         if not row:
             return RecordedEvent(new=False)
         event_row_id = row[0] if not isinstance(row, dict) else row["event_row_id"]
+        # After the insert, not before: an insert that met a row retention was
+        # deleting has waited for that commit, so its marker is visible now.
+        cur.execute(
+            "SELECT 1 FROM provider_webhook_deliveries "
+            "WHERE provider_key = %s AND delivery_key = %s",
+            (provider_key, provider_event_marker_key(project_id, provider_key, source_id)),
+        )
+        if cur.fetchone():
+            cur.execute("DELETE FROM provider_event_inbox WHERE event_row_id = %s", (event_row_id,))
+            return RecordedEvent(new=False)
         keys: list[str] = []
         for trigger in triggers:
             workflow_id = _text(trigger.get("workflow_id"))
@@ -554,10 +579,12 @@ def build_provider_event_dispatch_sweep(
     configured_dsn: str,
     *,
     enqueue_task_factory: Callable[[Any], Any],
+    deliver_redriven: Callable[[Any], object],
 ) -> Callable[[], list[dict[str, Any]]] | None:
     """The worker's periodic sweep on its own connection, or None without a database.
 
     ``enqueue_task_factory`` builds the enqueue handler for the sweep's store.
+    ``deliver_redriven`` then sends the notification dispatches an operator redrove.
     """
     from core.infrastructure.db.platform_stores import (
         PlatformInboundPollingStore,
@@ -570,9 +597,13 @@ def build_provider_event_dispatch_sweep(
 
     def sweep() -> list[dict[str, Any]]:
         with PlatformInboundPollingStore.dedicated(dsn) as bl:
-            return sweep_pending_provider_event_dispatches(
-                bl, enqueue_task_fn=enqueue_task_factory(bl)
-            )
+            try:
+                return sweep_pending_provider_event_dispatches(
+                    bl, enqueue_task_fn=enqueue_task_factory(bl)
+                )
+            finally:
+                # A failure to start workflows must not stop a redrive.
+                deliver_redriven(bl)
 
     return sweep
 
@@ -588,6 +619,7 @@ __all__ = [
     "dispatch_provider_event",
     "dispatch_recorded_event",
     "fault_point",
+    "provider_event_marker_key",
     "provider_trigger_delivery_key",
     "provider_trigger_task_id",
     "record_provider_event",

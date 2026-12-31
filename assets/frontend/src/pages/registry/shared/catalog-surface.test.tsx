@@ -333,6 +333,42 @@ describe("RegistryCatalogSurface", () => {
     });
   });
 
+  it("says in the delete dialog what still uses a skill", async () => {
+    mockedFetchRegistryList.mockResolvedValue([{ skill_id: "document_check", display_name: "Document check", enabled: true }]);
+    mockedDeleteRegistryEntity.mockRejectedValue(
+      new HttpError({
+        status: 409,
+        url: "/api/skills/document_check",
+        payload: {
+          detail: {
+            error: "registry_dependency_conflict",
+            entity_id: "document_check",
+            dependent_ids: ["agent:checker"],
+          },
+        },
+      }),
+    );
+    renderCatalogSurface({
+      createLabel: "Skill",
+      description: "Skill catalog",
+      endpoint: "/api/skills",
+      idKey: "skill_id",
+      listGridId: "skills-grid",
+      listQueryKey: ["registry", "skills"],
+      title: "Skills catalog",
+    });
+
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Actions for document_check" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Delete" }));
+    const dialog = await screen.findByRole("alertdialog", { name: "Delete document_check" });
+    expect(dialog).not.toHaveTextContent("keeps its recorded copy");
+    await user.click(within(dialog).getByRole("button", { name: "Delete" }));
+
+    await waitFor(() => expect(within(dialog).getByRole("alert")).toHaveTextContent("still used by: agent checker."));
+    expect(screen.queryByText("Request failed with status 409.")).not.toBeInTheDocument();
+  });
+
   it("returns focus to the delete action after cancelling the dialog", async () => {
     const user = userEvent.setup();
     renderCatalogSurface({

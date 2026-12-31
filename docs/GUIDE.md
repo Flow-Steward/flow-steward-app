@@ -1831,6 +1831,11 @@ subtype, exact event type, dispatch status, and period filters to narrow the
 **Events list**. Select an event row to open its detail drawer; the drawer shows
 the selected event and its recorded dispatch and command information.
 
+An event whose notification failed shows **Redrive failed dispatches**. A worker
+delivers the redriven dispatches within about a minute, and the open drawer follows
+the status to its result. A message that was already delivered, or may have been, is
+not sent again; the reason of each failed dispatch is shown below the button.
+
 ### Search
 
 Click **Search** in the top bar, or press **⌘K** / **Ctrl+K**, and type a query.

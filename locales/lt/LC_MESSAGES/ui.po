@@ -6848,7 +6848,9 @@ msgid "react.monitoring.redrive_failed_dispatches"
 msgstr "Pakartoti nepavykusius siuntimus"
 
 msgid "react.monitoring.redrive_requested_successfully"
-msgstr "Pakartotinio siuntimo užklausa pateikta."
+msgstr ""
+"Pakartotinio siuntimo užklausa pateikta. Būsena žemiau atsinaujins, kai "
+"siuntimas baigsis."
 
 msgid "react.monitoring.refine_by_workflow_and_event_hierarchy_above"
 msgstr "Patikslinkite pagal darbo eigą ir aukščiau esančią įvykių hierarchiją."
@@ -8658,6 +8660,9 @@ msgstr ""
 "Apibrėžkite pakartotinai naudojamus duomenų šaltinius iš plėtinių teikiamų "
 "duomenų rinkinių jungčių ir susiekite juos su projektais."
 
+msgid "react.registry.delete_blocked_by_dependents"
+msgstr "{name} negalima ištrinti, nes jį vis dar naudoja: {dependents}. Pirmiausia pašalinkite jį ten. Šiukšlinėje esantis agentas skaičiuojamas, kol nėra ištrintas visam laikui."
+
 msgid "react.registry.delete_connection"
 msgstr "Ištrinti ryšį"
 
@@ -8681,6 +8686,9 @@ msgstr "Ištrinti MCP jungtį"
 msgid "react.registry.delete_saved_query_value0"
 msgstr "Ištrinti išsaugotą užklausą „{value0}“"
 
+msgid "react.registry.delete_skill_description"
+msgstr "Įgūdis pašalinamas iš šio registro. Įgūdžio, kurį vis dar naudoja agentas arba darbo eigos žingsnis, ištrinti negalima."
+
 msgid "react.registry.delete_value0"
 msgstr "Ištrinti {value0}"
 
@@ -8689,6 +8697,15 @@ msgstr "Trinama…"
 
 msgid "react.registry.delivery"
 msgstr "pristatymas"
+
+msgid "react.registry.dependent_agent"
+msgstr "agentas {id}"
+
+msgid "react.registry.dependent_published_block"
+msgstr "paskelbtas blokas {id}"
+
+msgid "react.registry.dependent_workflow_step"
+msgstr "darbo eigos žingsnis {id}"
 
 msgid "react.registry.derived"
 msgstr "išvestinis"
@@ -14087,6 +14104,9 @@ msgstr "Šis plėtinio veiksmas nebepasiekiamas. Pasirinkite veiksmą iš naujo.
 msgid "react.workflows.all_projects"
 msgstr "Visi projektai"
 
+msgid "react.workflows.any_connection"
+msgstr "Bet kuris ryšys"
+
 msgid "react.workflows.body_end_disconnect_group"
 msgstr "Atjungti nuo grupės pabaigos"
 
@@ -14555,6 +14575,18 @@ msgstr "Struktūros kliūtys"
 
 msgid "react.workflows.transform_input_source_required"
 msgstr "Transformavimui būtinas įvesties šaltinis (input.source)."
+
+msgid "react.workflows.trigger_connection_gone"
+msgstr "Išsaugotas ryšys pašalintas arba išjungtas. Pasirinkite kitą."
+
+msgid "react.workflows.trigger_connection_gone_option"
+msgstr "{name} — nebepasiekiamas"
+
+msgid "react.workflows.trigger_connection_none"
+msgstr "Šiame projekte nėra ryšio, kurį galėtų naudoti šis paleidiklis. Pridėkite arba pataisykite ryšį plėtinio puslapyje, tada atnaujinkite šį sąrašą."
+
+msgid "react.workflows.trigger_connections_load_failed"
+msgstr "Nepavyko įkelti projekto ryšių. Atnaujinkite sąrašą ir bandykite dar kartą."
 
 msgid "react.workflows.uses_the_one_already_here_unchanged"
 msgstr "Naudojamas jau esantis, nekeičiant:"

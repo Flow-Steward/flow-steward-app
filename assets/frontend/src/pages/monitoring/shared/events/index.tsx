@@ -69,6 +69,8 @@ import {
 
 import "../../monitoring.css";
 
+const DISPATCHING_REFETCH_MS = 5_000;
+
 function FacetSelect({
   ariaLabel,
   value,
@@ -395,7 +397,7 @@ function EventAdvancedDiagnostics({
               {dispatches.map((dispatch, index) => (
                 <DetailRow
                   key={firstStringFromUnknownValue([dispatch.dispatch_id, dispatch.id, index])}
-                  label={backendLabelOrCode(dispatch.status_label, dispatch.status || dispatch.state, "unknown", 120)}
+                  label={[dispatch.target, backendLabelOrCode(dispatch.status_label, dispatch.status || dispatch.state, "unknown", 120)].filter(Boolean).join(" • ")}
                   value={formatUserDateTime(dispatch.attempted_at || dispatch.created_at, userTimezone)}
                 />
               ))}
@@ -464,6 +466,7 @@ function EventDetailContent({
   onRedrive: () => void;
 }>) {
   const { t } = useI18n();
+  const failedDispatches = dispatches.filter((dispatch) => canRedrive(normalizeStatus(dispatch)) && dispatch.reason_detail);
   const facts = [
     [t("react.monitoring.event_detail_event", "Event"), eventTypeLabel(detail, t)],
     [t("events.columns.status", "Status"), eventStatusLabel(detail, t)],
@@ -484,6 +487,11 @@ function EventDetailContent({
           </Button>
         </div>
       ) : null}
+      {failedDispatches.map((dispatch) => (
+        <p className="fs-ink-secondary" data-testid="event-dispatch-failure" key={dispatch.dispatch_id}>
+          {[dispatch.target, dispatch.reason_detail].filter(Boolean).join(": ")}
+        </p>
+      ))}
       <div className="fs-panel-group">
         <h3 className="fs-panel-title">{t("jobs.columns.summary", "Summary")}</h3>
         <p className="fs-ink-secondary">{summary || t("react.monitoring.no_human_readable_summary_was_recorded", "No human-readable summary was recorded.")}</p>
@@ -656,12 +664,15 @@ export function EventsAuditTrail() {
     queryKey: queryKeys.eventDetail(selectedRef),
     queryFn: () => fetchEventDetail(selectedRef),
     enabled: Boolean(selectedRef),
+    // A redrive is delivered by the worker a little later: follow it to its result.
+    refetchInterval: (query) =>
+      normalizeStatus(objectOrEmpty(query.state.data)) === "dispatching" ? DISPATCHING_REFETCH_MS : false,
   });
 
   const redriveMutation = useMutation({
     mutationFn: redriveEvent,
     onSuccess: async () => {
-      setFeedback({ message: t("react.monitoring.redrive_requested_successfully", "Redrive requested successfully."), tone: "success" });
+      setFeedback({ message: t("react.monitoring.redrive_requested_successfully", "Redrive requested. The status below updates when the delivery finishes."), tone: "success" });
       await queryClient.invalidateQueries({
         queryKey: queryKeys.eventsList({
           workflowId,

@@ -12,7 +12,7 @@ host for them.
 
 | Loop | What it does | Default cadence | Tune or disable |
 |---|---|---|---|
-| Retention | Applies each account's retention policy: purges the trash, old job logs, action logs, checkpoints of finished jobs, old jobs, events, and revisions beyond the kept count | Once a day, plus once each time the control plane starts | `FS_RETENTION_INTERVAL_SECONDS` (minimum 3600), `FS_RETENTION_ENABLED=0` |
+| Retention | Applies each account's retention policy: purges the trash, finished jobs with their files, job logs, action logs, checkpoints of finished jobs, finished provider trigger events, platform events, and revisions beyond the kept count | Once a day, plus once each time the control plane starts | `FS_RETENTION_INTERVAL_SECONDS` (minimum 3600), `FS_RETENTION_ENABLED=0` |
 | Watchdog | Marks stuck and orphaned jobs | 30 s | `FS_WATCHDOG_*` |
 | Scheduled jobs | Starts the workflow schedules you define in a project's Automation | 10 s | `FS_SCHEDULED_JOBS_*` |
 | Outbox dispatch | Delivers queued platform events and reconciles artifact purges | 30 s | `FS_ARTIFACT_CLEANUP_RECONCILIATION_BUDGET` |
@@ -36,7 +36,7 @@ An administrator sets it per account in **Settings → Retention**:
 | Setting | Default | Range | Meaning |
 |---|---|---|---|
 | Action logs (days) | 30 | 1–3650 | Audit and action-log entries older than this are deleted |
-| Job logs (days) | 30 | 1–3650 | Agent messages of jobs older than this are deleted |
+| Job logs (days) | 30 | 1–3650 | Jobs that finished longer ago than this are deleted with their inputs, outputs and files; so are agent messages and finished provider trigger events older than this |
 | Trash (days) | 30 | 1–3650 | Items stay in the trash this long, then are deleted for good |
 | Terminal job checkpoints (days) | 30 | 1–3650 | Checkpoints of finished jobs older than this are deleted |
 | Revisions kept per item | 5 | 1–100 | Each agent, tool, skill, workflow, guardrail, dataset and project-settings history keeps this many newest revisions; older ones are deleted for good |
@@ -45,11 +45,49 @@ Revisions are kept by count, not age, so an item that has not changed for months
 still shows its last revisions and who made them. Trash and restore markers are
 not counted as revisions and are never removed by this setting.
 
+A provider trigger event is what a connected service reported, for example the
+sender and subject of a new mail, stored to start workflows. It is finished when
+every workflow start it caused was accepted or has failed for good; an event that
+still waits for a start or a retry is never deleted. The window counts from the
+last of those starts, or from the event's arrival when no workflow was bound to it.
+A marker with the provider's event id, without the content, stays, so the same
+event sent again starts nothing.
+
+Its content is also stored elsewhere, and those copies go with the same window:
+
+- **Event ledger** (`domain_event_ledger`, the Events page): provider events and
+  project notifications are deleted with their deliveries and delivery attempts.
+- **Notification delivery log** (`notification_delivery_logs`): an entry is deleted
+  once its event is gone.
+- **Extension call log** (`extension_invocation_logs`): the entry of a notification
+  delivery or a provider callback stays, because it is the audit trail of extension
+  calls, but its request, response and error text are emptied.
+
+After the window an old event no longer appears on the Events page or in the
+project's notification deliveries, and it cannot be redriven. A record is kept, at
+any age, while:
+
+- a delivery, retry, outbox row or workflow start of the event is pending. An event
+  someone redrove counts as pending until that delivery finishes;
+- its job still exists, because the job's incident and trace pages read it. It goes
+  with the first daily pass after the job was deleted;
+- it is an audit or security record: a refused or duplicate incoming request
+  (`workflow.ingress.*`), a redrive request (`event.redrive.requested`), or an event
+  a command audit record points at.
+
+Events an extension emits itself are kept: each also has a pending outbox row with
+the same content. For the same reason a comment or button press received for a job
+stays in the ledger and the outbox (`domain_event_outbox`). No retention setting
+covers the outbox.
+
 An account that never saved a policy uses the environment defaults:
 `FS_RETENTION_LOGS_DAYS`, `FS_RETENTION_MESSAGES_DAYS`, `FS_RETENTION_TRASH_DAYS`,
 `FS_RETENTION_TERMINAL_JOB_CHECKPOINTS_DAYS` and `FS_RETENTION_REVISIONS_KEEP`.
-Platform-wide windows have no setting in the UI: `FS_RETENTION_JOBS_DAYS` (30),
-`FS_RETENTION_EVENTS_DAYS` (30) and `FS_RETENTION_RETRY_QUEUE_DAYS` (14).
+Platform-wide windows have no setting in the UI: `FS_RETENTION_EVENTS_DAYS` (30)
+for platform events, `FS_RETENTION_RETRY_QUEUE_DAYS` (14) for the event retry queue
+and `FS_RETENTION_JOBS_DAYS` (30) for the results of accepted idempotent requests.
+Despite its name, `FS_RETENTION_JOBS_DAYS` does not decide when jobs are deleted;
+**Job logs (days)** does.
 
 ## What you have to schedule
 

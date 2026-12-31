@@ -725,23 +725,6 @@ def emit_extension_event(
             aggregate_id=str(envelope.get("aggregate_id") or ""),
             correlation_id=str(envelope.get("correlation_id") or ""),
         )
-    if hasattr(logger_client, "enqueue_domain_event"):
-        logger_client.enqueue_domain_event(
-            event_type=str(envelope.get("event_type") or ""),
-            event_id=str(envelope.get("event_id") or ""),
-            aggregate_type=str(envelope.get("aggregate_type") or "extension"),
-            aggregate_id=str(envelope.get("aggregate_id") or extension_id),
-            payload=_as_dict(envelope.get("payload")),
-            account_id=str(envelope.get("account_id") or ""),
-            project_id=envelope.get("project_id"),
-            workflow_id=envelope.get("workflow_id"),
-            job_id=envelope.get("job_id"),
-            severity=str(envelope.get("severity") or "info"),
-            summary=str(envelope.get("summary") or normalized_event_type),
-            actor=_as_dict(envelope.get("actor")),
-            envelope=envelope,
-            correlation_id=str(envelope.get("correlation_id") or ""),
-        )
 
     result = {
         "status": "accepted",

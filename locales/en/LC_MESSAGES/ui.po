@@ -6729,7 +6729,8 @@ msgid "react.monitoring.redrive_failed_dispatches"
 msgstr "Redrive failed dispatches"
 
 msgid "react.monitoring.redrive_requested_successfully"
-msgstr "Redrive requested successfully."
+msgstr ""
+"Redrive requested. The status below updates when the delivery finishes."
 
 msgid "react.monitoring.refine_by_workflow_and_event_hierarchy_above"
 msgstr "Refine by workflow and event hierarchy above."
@@ -8519,6 +8520,9 @@ msgstr ""
 "Define reusable data sources from extension-provided dataset connectors, "
 "then link them to projects."
 
+msgid "react.registry.delete_blocked_by_dependents"
+msgstr "{name} can’t be deleted because it is still used by: {dependents}. Remove it there first. An agent in Trash counts until it is deleted permanently."
+
 msgid "react.registry.delete_connection"
 msgstr "Delete connection"
 
@@ -8542,6 +8546,9 @@ msgstr "Delete MCP connector"
 msgid "react.registry.delete_saved_query_value0"
 msgstr "Delete saved query \"{value0}\""
 
+msgid "react.registry.delete_skill_description"
+msgstr "The skill is removed from this registry. A skill that an agent or a workflow step still uses can’t be deleted."
+
 msgid "react.registry.delete_value0"
 msgstr "Delete {value0}"
 
@@ -8550,6 +8557,15 @@ msgstr "Deleting…"
 
 msgid "react.registry.delivery"
 msgstr "delivery"
+
+msgid "react.registry.dependent_agent"
+msgstr "agent {id}"
+
+msgid "react.registry.dependent_published_block"
+msgstr "published block {id}"
+
+msgid "react.registry.dependent_workflow_step"
+msgstr "workflow step {id}"
 
 msgid "react.registry.derived"
 msgstr "derived"
@@ -13880,6 +13896,9 @@ msgstr "This extension action is no longer available. Choose the action again."
 msgid "react.workflows.all_projects"
 msgstr "All projects"
 
+msgid "react.workflows.any_connection"
+msgstr "Any connection"
+
 msgid "react.workflows.body_end_disconnect_group"
 msgstr "Disconnect from the end of the group"
 
@@ -14348,6 +14367,18 @@ msgstr "Structure blockers"
 
 msgid "react.workflows.transform_input_source_required"
 msgstr "transform requires input.source"
+
+msgid "react.workflows.trigger_connection_gone"
+msgstr "The saved connection was removed or turned off. Choose another one."
+
+msgid "react.workflows.trigger_connection_gone_option"
+msgstr "{name} — no longer available"
+
+msgid "react.workflows.trigger_connection_none"
+msgstr "This project has no connection this trigger can use. Add or repair one on the extension's page, then refresh this list."
+
+msgid "react.workflows.trigger_connections_load_failed"
+msgstr "The project's connections could not be loaded. Refresh the list to try again."
 
 msgid "react.workflows.uses_the_one_already_here_unchanged"
 msgstr "Uses the one already here, unchanged:"

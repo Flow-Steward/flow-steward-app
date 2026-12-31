@@ -8646,6 +8646,9 @@ msgstr ""
 msgid "react.registry.define_reusable_data_sources_from_extension_provided_dataset_connectors_then_link_them_to_projects"
 msgstr ""
 
+msgid "react.registry.delete_blocked_by_dependents"
+msgstr ""
+
 msgid "react.registry.delete_connection"
 msgstr ""
 
@@ -8667,6 +8670,9 @@ msgstr ""
 msgid "react.registry.delete_saved_query_value0"
 msgstr ""
 
+msgid "react.registry.delete_skill_description"
+msgstr ""
+
 msgid "react.registry.delete_value0"
 msgstr ""
 
@@ -8674,6 +8680,15 @@ msgid "react.registry.deleting"
 msgstr ""
 
 msgid "react.registry.delivery"
+msgstr ""
+
+msgid "react.registry.dependent_agent"
+msgstr ""
+
+msgid "react.registry.dependent_published_block"
+msgstr ""
+
+msgid "react.registry.dependent_workflow_step"
 msgstr ""
 
 msgid "react.registry.derived"
@@ -14508,6 +14523,9 @@ msgstr ""
 msgid "react.workflows.and"
 msgstr ""
 
+msgid "react.workflows.any_connection"
+msgstr ""
+
 msgid "react.workflows.appear_here"
 msgstr ""
 
@@ -16823,6 +16841,18 @@ msgid "react.workflows.schedule_name_required"
 msgstr ""
 
 msgid "react.workflows.step_saved_with_connection_repair"
+msgstr ""
+
+msgid "react.workflows.trigger_connection_gone"
+msgstr ""
+
+msgid "react.workflows.trigger_connection_gone_option"
+msgstr ""
+
+msgid "react.workflows.trigger_connection_none"
+msgstr ""
+
+msgid "react.workflows.trigger_connections_load_failed"
 msgstr ""
 
 msgid "react.workflows.uses_the_one_already_here_unchanged"

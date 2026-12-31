@@ -12,6 +12,9 @@ from jsonschema.exceptions import SchemaError, best_match
 from psycopg import Error as DatabaseError
 
 from core.application.registry.output_contract_fields import (
+    InvalidOutputDeclarationError as InvalidOutputDeclarationError,
+)
+from core.application.registry.output_contract_fields import (
     OutputContractResolutionError as OutputContractResolutionError,
 )
 from core.application.registry.output_contract_fields import (
@@ -203,7 +206,7 @@ def _resolve_block(
             )
         )
     ):
-        raise OutputContractResolutionError("Selected published output block is unavailable")
+        raise InvalidOutputDeclarationError("Selected published output block is unavailable")
     return block
 
 
@@ -218,7 +221,7 @@ def _linked_output_schema(db: Any, row: dict, *, account_id: str) -> dict | None
         or not contract.get("enabled", True)
         or not in_account_scope(contract, account_id)
     ):
-        raise OutputContractResolutionError("Selected output data contract is unavailable")
+        raise InvalidOutputDeclarationError("Selected output data contract is unavailable")
     schema = contract.get("schema_json", contract.get("schema"))
     field_type = str(row.get("value_type") or row.get("type") or "").strip()
     field_name = str(row.get("field_key") or row.get("name") or "").strip()
@@ -233,7 +236,7 @@ def _linked_output_schema(db: Any, row: dict, *, account_id: str) -> dict | None
     if generated_default:
         return None
     if not isinstance(schema, dict):
-        raise OutputContractResolutionError("Invalid output data contract schema")
+        raise InvalidOutputDeclarationError("Invalid output data contract schema")
     return schema
 
 
@@ -305,6 +308,18 @@ def _add_block_fields(
             )
 
 
+def _is_generated_skill_schema(schema: dict, generated: dict) -> bool:
+    """Whether the host built this stored schema from the skill's own output rows.
+
+    ``required`` may only name declared outputs and is not compared: a skill saved
+    without the flag stored required rows beside a schema that omits them.
+    """
+    properties = generated["properties"]
+    return {**schema, "required": []} == {**generated, "required": []} and all(
+        name in properties for name in schema.get("required", [])
+    )
+
+
 def _add_skill_fields(
     fields: dict[str, dict], db: Any, skill_id: str, skill_manifest: Any, account_id: str
 ) -> None:
@@ -327,13 +342,13 @@ def _add_skill_fields(
     properties = schema.get("properties", {})
     required = schema.get("required", [])
     if not isinstance(properties, dict) or not isinstance(required, list):
-        raise OutputContractResolutionError("Invalid selected skill output schema")
+        raise InvalidOutputDeclarationError("Invalid selected skill output schema")
     builder = getattr(db, "_build_contract_schema", None)
     legacy_metadata = (
         callable(builder)
         and bool(skill)
         and schema == skill.get("output_schema")
-        and schema == builder(rows or [])
+        and _is_generated_skill_schema(schema, builder(rows or []))
     )
     for row in rows or []:
         name = str(row.get("name") or "").strip()
@@ -349,6 +364,8 @@ def _add_skill_fields(
         )
     for name, prop in properties.items():
         if name not in fields:
+            if not isinstance(prop, dict):
+                raise InvalidOutputDeclarationError(f"Output '{name}' has an invalid JSON Schema")
             # The authored schema is the declaration. Infer a precise readiness
             # type only when its complete top-level type supports one; unions and
             # compositions retain unknown classification without widening validation.
@@ -365,7 +382,7 @@ def _add_skill_fields(
                 prop,
             )
     if any(name not in properties and name not in fields for name in required):
-        raise OutputContractResolutionError("Required output has no declaration")
+        raise InvalidOutputDeclarationError("Required output has no declaration")
 
 
 def _add_agent_fields(fields: dict[str, dict], db: Any, agent_id: str, agent_manifest: Any) -> None:

@@ -90,7 +90,6 @@ def _make_mock_bl() -> MagicMock:
             "name": "Test Project",
         }
     )
-    bl.enqueue_domain_event = MagicMock(return_value=None)
     bl.conn = MagicMock()
     return bl
 
