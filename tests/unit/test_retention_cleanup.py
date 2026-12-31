@@ -713,7 +713,14 @@ def test_provider_events_follow_each_accounts_job_log_window(monkeypatch):
         calls.append((account_id, days, dry_run))
         return 0
 
-    monkeypatch.setattr(retention_cleanup, "_delete_or_count_finished_provider_events", fake_batch)
+    batches = (
+        "_delete_or_count_finished_provider_events",
+        "_delete_or_count_finished_ledger_events",
+        "_delete_or_count_finished_notification_logs",
+        "_clear_or_count_invocation_contents",
+    )
+    for name in batches:
+        monkeypatch.setattr(retention_cleanup, name, fake_batch)
     policies = [
         retention_cleanup.AccountRetentionPolicy(
             account_id=account_id,
@@ -733,7 +740,8 @@ def test_provider_events_follow_each_accounts_job_log_window(monkeypatch):
     assert calls == [
         ("acc_default", 30, True),
         ("acc_team", 7, True),
+    ] * len(batches) + [
         ("acc_default", 30, False),
         ("acc_team", 7, False),
-    ]
-    assert conn.commit.call_count == 2
+    ] * len(batches)
+    assert conn.commit.call_count == 2 * len(batches)

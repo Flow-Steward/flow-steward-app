@@ -53,9 +53,32 @@ last of those starts, or from the event's arrival when no workflow was bound to 
 A marker with the provider's event id, without the content, stays, so the same
 event sent again starts nothing.
 
-This does not cover the domain event ledger (`domain_event_ledger`). A connection
-poll also records its event there, with the same content, and no retention setting
-deletes ledger rows yet.
+Its content is also stored elsewhere, and those copies go with the same window:
+
+- **Event ledger** (`domain_event_ledger`, the Events page): provider events and
+  project notifications are deleted with their deliveries and delivery attempts.
+- **Notification delivery log** (`notification_delivery_logs`): an entry is deleted
+  once its event is gone.
+- **Extension call log** (`extension_invocation_logs`): the entry of a notification
+  delivery or a provider callback stays, because it is the audit trail of extension
+  calls, but its request, response and error text are emptied.
+
+After the window an old event no longer appears on the Events page or in the
+project's notification deliveries, and it cannot be redriven. A record is kept, at
+any age, while:
+
+- a delivery, retry, outbox row or workflow start of the event is pending. An event
+  someone redrove counts as pending until that delivery finishes;
+- its job still exists, because the job's incident and trace pages read it. It goes
+  with the first daily pass after the job was deleted;
+- it is an audit or security record: a refused or duplicate incoming request
+  (`workflow.ingress.*`), a redrive request (`event.redrive.requested`), or an event
+  a command audit record points at.
+
+Events an extension emits itself are kept: each also has a pending outbox row with
+the same content. For the same reason a comment or button press received for a job
+stays in the ledger and the outbox (`domain_event_outbox`). No retention setting
+covers the outbox.
 
 An account that never saved a policy uses the environment defaults:
 `FS_RETENTION_LOGS_DAYS`, `FS_RETENTION_MESSAGES_DAYS`, `FS_RETENTION_TRASH_DAYS`,

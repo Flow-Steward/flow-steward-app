@@ -223,5 +223,9 @@ Tier 2/3, the full suite and Sonar. Those run hosted only, on an explicit reques
   `source_id` lives on the deleted row, so each event leaves a payload-free marker in
   `provider_webhook_deliveries` (`provider_event_marker_key`), which
   `record_provider_event` reads. No schema change.
-- Retention, still open: a polled event is also written to `domain_event_ledger` with
-  its payload, and nothing prunes that table.
+- Retention of the copies (done 2026-12-31): the same pass and window delete the
+  polled event's `domain_event_ledger` row with its deliveries and attempts, then its
+  `notification_delivery_logs` entries, and empty the content of its
+  `extension_invocation_logs` entry. Still open: `domain_event_outbox` rows of
+  reaction and extension events stay `pending` because no worker claims those types,
+  so they and their ledger rows are kept. A connection poll writes no outbox row.

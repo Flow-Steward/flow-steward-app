@@ -103,7 +103,7 @@ class Events:
         with psycopg.connect(self.dsn) as conn:
             return retention_cleanup._cleanup_provider_events(
                 conn, cache={}, policies=[policy], dry_run=dry_run
-            )
+            )["provider_events"]
 
 
 @pytest.fixture
