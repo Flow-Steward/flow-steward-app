@@ -554,6 +554,48 @@ class NotificationRepositoryMixin:
             rows = cur.fetchall()
         return [self._normalize_notification_delivery_row(dict(row)) for row in rows]
 
+    def notification_sent_elsewhere(
+        self, *, project_id: Any, event_id: str, route: dict[str, Any]
+    ) -> str:
+        """``succeeded``, ``running`` or ``timeout_unknown`` when this event already
+        went through this route over another connection, else an empty string.
+
+        The external-effect claim is taken per connection, so it does not see those.
+        A deleted connection leaves NULL behind, which counts as another one.
+        """
+        connection_id = _as_dict(route.get("route_config")).get("connection_id")
+        with self.conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT status
+                FROM external_effects
+                WHERE project_id = %s
+                  AND status IN ('succeeded', 'running', 'timeout_unknown')
+                  AND operation_id = 'deliver_notification'
+                  AND source_type = 'notification_event'
+                  AND NOT test_mode
+                  AND source_ref_jsonb ->> 'event_id' = %s
+                  AND CASE WHEN %s::text IS NULL
+                           THEN source_ref_jsonb ->> 'route_id' IS NULL
+                                AND source_ref_jsonb ->> 'route_key' = %s
+                           ELSE source_ref_jsonb ->> 'route_id' = %s
+                      END
+                  AND connection_id IS DISTINCT FROM %s
+                ORDER BY status = 'succeeded' DESC, created_at DESC
+                LIMIT 1
+                """,
+                (
+                    project_id,
+                    event_id,
+                    route.get("route_id"),
+                    str(route.get("route_key") or "").strip(),
+                    route.get("route_id"),
+                    str(connection_id or "").strip() or None,
+                ),
+            )
+            row = cur.fetchone()
+        return str(row[0]) if row else ""
+
     @staticmethod
     def _normalize_workflow_reaction_row(row: dict | None) -> dict:
         payload = dict(row or {})

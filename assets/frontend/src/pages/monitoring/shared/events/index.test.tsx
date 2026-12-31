@@ -631,4 +631,34 @@ describe("EventsAuditTrail", () => {
       vi.useRealTimers();
     }
   });
+
+  it("keeps following a refused event while another route is still being delivered", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      const refused = {
+        event_id: "evt-2",
+        event_type: "workflow.step.failed",
+        event_type_label: "Workflow Step Failed",
+        status: "dead_lettered",
+      };
+      const deleted = { dispatch_id: "dsp-1", target: "Ops alerts", status: "dead_lettered" };
+      mockedFetchEventDetail
+        .mockResolvedValueOnce({ ...refused, dispatches: [deleted, { dispatch_id: "dsp-2", target: "Audit log", status: "dispatching" }] })
+        .mockResolvedValue({ ...refused, dispatches: [deleted, { dispatch_id: "dsp-2", target: "Audit log", status: "failed", reason_detail: "rate_limited" }] });
+      renderPage();
+
+      await user.click(await screen.findByRole("button", { name: /workflow step failed/i }));
+      const drawer = within(await screen.findByTestId("event-detail-inspector"));
+      await waitFor(() => expect(mockedFetchEventDetail).toHaveBeenCalledTimes(1));
+
+      await act(async () => vi.advanceTimersByTimeAsync(5_000));
+      await waitFor(() => expect(drawer.getByTestId("event-dispatch-failure")).toHaveTextContent("Audit log: rate_limited"));
+      const settledCalls = mockedFetchEventDetail.mock.calls.length;
+      await act(async () => vi.advanceTimersByTimeAsync(20_000));
+      expect(mockedFetchEventDetail).toHaveBeenCalledTimes(settledCalls);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

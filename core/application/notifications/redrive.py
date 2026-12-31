@@ -3,7 +3,8 @@
 An operator's redrive marks a failed dispatch ``queued``. The worker's event sweep
 calls :func:`deliver_redriven_dispatches`, which sends the recorded message through
 the same path as the first delivery. That path claims the external effect of the
-event and route, so a message that was sent, or may have been, is not sent again.
+event, route and connection, so a message that was sent, or may have been, is not
+sent again. A route that has another connection by now is checked here.
 """
 
 from __future__ import annotations
@@ -14,6 +15,7 @@ from typing import Any
 
 from core.application.notifications import sensitive_payload
 from core.application.notifications.contracts import _as_dict, _as_str, _is_test_mode_dispatch
+from core.application.notifications.delivery_support import _NOT_SENT_AGAIN
 from core.application.notifications.dispatch import deliver_through_route
 
 logger = logging.getLogger(__name__)
@@ -88,10 +90,22 @@ def _current_route(
 
 def _deliver(bl: Any, dispatch: dict[str, Any]) -> None:
     event, recorded_route = _recorded_request(bl, dispatch)
+    route = _current_route(bl, dispatch, recorded_route)
+    earlier = bl.notification_sent_elsewhere(
+        project_id=_as_str(event.get("project_id")),
+        event_id=_as_str(event.get("event_id")),
+        route=route,
+    )
+    if earlier == "succeeded":
+        _end(bl, dispatch, "succeeded", "", "")
+        return
+    if earlier:
+        _end(bl, dispatch, "failed", *_NOT_SENT_AGAIN["timeout_unknown"])
+        return
     deliver_through_route(
         bl,
         event=event,
-        route=_current_route(bl, dispatch, recorded_route),
+        route=route,
         dispatch=dispatch,
         project_id=_as_str(event.get("project_id")),
         test_mode=_is_test_mode_dispatch(bl, event),

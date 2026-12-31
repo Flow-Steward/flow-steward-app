@@ -38,6 +38,7 @@ import {
   fetchEventsList,
   redriveEvent,
   type EventCommandRecord,
+  type EventDetail,
   type EventDispatchRecord,
   type EventFacetOption,
   type EventListItem,
@@ -70,6 +71,11 @@ import {
 import "../../monitoring.css";
 
 const DISPATCHING_REFETCH_MS = 5_000;
+
+/** One final refusal settles the event's own status while its other routes are still being delivered. */
+function isDelivering(detail: EventDetail | undefined) {
+  return [detail, ...(detail?.dispatches ?? [])].some((row) => ["queued", "dispatching"].includes(normalizeStatus(objectOrEmpty(row))));
+}
 
 function FacetSelect({
   ariaLabel,
@@ -665,8 +671,7 @@ export function EventsAuditTrail() {
     queryFn: () => fetchEventDetail(selectedRef),
     enabled: Boolean(selectedRef),
     // A redrive is delivered by the worker a little later: follow it to its result.
-    refetchInterval: (query) =>
-      normalizeStatus(objectOrEmpty(query.state.data)) === "dispatching" ? DISPATCHING_REFETCH_MS : false,
+    refetchInterval: (query) => (isDelivering(query.state.data) ? DISPATCHING_REFETCH_MS : false),
   });
 
   const redriveMutation = useMutation({

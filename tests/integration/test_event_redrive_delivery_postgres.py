@@ -366,3 +366,75 @@ def test_a_failing_provider_event_sweep_does_not_stop_a_redrive(
         redrive.sweep()
 
     assert (redrive.sent(), redrive.event_status()) == (1, "succeeded")
+
+
+def _switch_connection(redrive: Redrive, route_id: str) -> None:
+    other = _connection(redrive.world, "chat2", connection_type="example_chat")
+    redrive.world.sql(
+        "UPDATE notification_routes SET route_config_jsonb = "
+        "jsonb_set(route_config_jsonb, '{connection_id}', to_jsonb(%s::text)) WHERE id = %s",
+        (other, route_id),
+    )
+
+
+@pytest.mark.parametrize("old_connection_deleted", [False, True])
+def test_another_connection_does_not_repeat_a_message_that_may_have_arrived(
+    redrive: Redrive, old_connection_deleted: bool
+) -> None:
+    route_id = _saved_route(redrive)
+    redrive.world.mixed.plan([UNKNOWN])
+    redrive.dispatch([], direct_routes=None, route_ids=[route_id])
+    assert (redrive.sent(), redrive.event_status()) == (1, "failed")
+    _switch_connection(redrive, route_id)
+    if old_connection_deleted:
+        redrive.world.sql(
+            "DELETE FROM project_connections WHERE connection_id = %s",
+            (redrive.world.connections["chat"],),
+        )
+
+    redrive.press_redrive()
+    redrive.sweep()
+
+    row = redrive.dispatch_row()
+    assert (row["status"], row["reason_code"]) == ("failed", "delivery_outcome_unknown")
+    assert redrive.sent() == 1
+
+
+def test_another_connection_sends_a_message_that_surely_did_not_arrive(redrive: Redrive) -> None:
+    route_id = _saved_route(redrive)
+    redrive.world.mixed.plan([REFUSED])
+    redrive.dispatch([], direct_routes=None, route_ids=[route_id])
+    assert (redrive.sent(), redrive.event_status()) == (1, "failed")
+    _switch_connection(redrive, route_id)
+
+    redrive.press_redrive()
+    redrive.sweep()
+
+    assert (redrive.sent(), redrive.event_status()) == (2, "succeeded")
+
+
+def test_another_connection_does_not_repeat_a_delivery_that_was_not_recorded(
+    redrive: Redrive, monkeypatch
+) -> None:
+    route_id = _saved_route(redrive)
+    redrive.world.mixed.enabled = False
+    redrive.dispatch([], direct_routes=None, route_ids=[route_id])
+    redrive.world.mixed.enabled = True
+    redrive.press_redrive()
+
+    def unrecorded(*_args: Any, **_kwargs: Any) -> None:
+        raise RuntimeError("the worker stopped")
+
+    with monkeypatch.context() as stopped:
+        stopped.setattr(PlatformInboundPollingStore, "record_event_delivery_attempt", unrecorded)
+        redrive.sweep()
+    assert (redrive.sent(), redrive.dispatch_row()["status"]) == (1, "dispatching")
+    redrive.age(16 * 60)
+    redrive.sweep()
+    assert redrive.dispatch_row()["reason_code"] == "redrive_interrupted"
+    _switch_connection(redrive, route_id)
+
+    redrive.press_redrive()
+    redrive.sweep()
+
+    assert (redrive.sent(), redrive.event_status()) == (1, "succeeded")
