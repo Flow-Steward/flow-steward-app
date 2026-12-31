@@ -15,7 +15,7 @@ import psycopg
 import pytest
 
 from core.application.auth.config import DEFAULT_ACCOUNT_ID
-from core.application.tooling.ops import retention_cleanup, retention_repository
+from core.application.tooling.ops import retention_cleanup, retention_event_repository
 from core.application.workflows import provider_event_delivery as delivery
 
 pytestmark = pytest.mark.integration
@@ -163,7 +163,9 @@ def test_every_batch_is_removed_in_its_own_transaction(events, monkeypatch) -> N
         # Committed by the loop: another connection already misses earlier batches.
         assert len(events.stored()) == 5 - sum(batches)
         batches.append(
-            retention_repository._delete_or_count_finished_provider_events(cur, **kwargs, limit=2)
+            retention_event_repository._delete_or_count_finished_provider_events(
+                cur, **kwargs, limit=2
+            )
         )
         return batches[-1]
 
@@ -180,7 +182,7 @@ def test_a_replay_during_the_deletion_waits_and_starts_nothing(events) -> None:
     events.add("m1", received=40, starts={"wf-1": ("failed", 40)})
     replays: list[delivery.RecordedEvent] = []
     with psycopg.connect(events.dsn) as conn, conn.cursor() as cur:
-        removed = retention_repository._delete_or_count_finished_provider_events(
+        removed = retention_event_repository._delete_or_count_finished_provider_events(
             cur, cache={}, account_id=DEFAULT_ACCOUNT_ID, days=DAYS, dry_run=False
         )
         assert removed == 1

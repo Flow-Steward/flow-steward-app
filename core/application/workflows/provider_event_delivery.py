@@ -113,7 +113,7 @@ def provider_trigger_delivery_key(project_id: str, workflow_id: str, task_id: st
 def provider_event_marker_key(project_id: str, provider_key: str, source_id: str) -> str:
     """The delivery key of an event retention has removed: it names no workflow.
 
-    ``retention_repository._delete_or_count_finished_provider_events`` writes it.
+    ``retention_event_repository._delete_or_count_finished_provider_events`` writes it.
     """
     return provider_trigger_delivery_key(
         project_id, "", provider_trigger_task_id(provider_key, source_id)

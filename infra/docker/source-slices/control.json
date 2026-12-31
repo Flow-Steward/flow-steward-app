@@ -384,6 +384,7 @@
     "core/application/tooling/ops/__init__.py",
     "core/application/tooling/ops/retention_cleanup.py",
     "core/application/tooling/ops/retention_cleanup_common.py",
+    "core/application/tooling/ops/retention_event_repository.py",
     "core/application/tooling/ops/retention_repository.py",
     "core/application/tooling/testing/__init__.py",
     "core/application/tooling/testing/runtime_env.py",
