@@ -671,6 +671,14 @@ def test_public_deleted_key_is_unknown_before_auth_body_replay_or_enqueue(
         "_load_workflow_entrypoint",
         lambda _bl, key: load_workflow_entrypoint(o.store, key),
     )
+    # The unit client's stand-in connection knows only its own workflow id, so the
+    # admission check has to read the real one.
+    admission_state = surface.workflow_entrypoint_repository.load_workflow_admission_state
+    monkeypatch.setattr(
+        surface.workflow_entrypoint_repository,
+        "load_workflow_admission_state",
+        lambda _bl, workflow_id: admission_state(o.store, workflow_id),
+    )
     response = client.post(
         "/webhook/workflows/" + o.key,
         json={"title": "witness"},

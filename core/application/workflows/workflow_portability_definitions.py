@@ -337,20 +337,56 @@ class WorkflowPortabilityDefinitionsMixin:
             if not dependency_type or not ref:
                 continue
             key = (dependency_type, ref, code)
+            label = _text(row.get("label")) or ref
             current = deduped.setdefault(
                 key,
                 {
                     "dependency_type": dependency_type,
                     "ref": ref,
-                    "label": _text(row.get("label") or ref),
+                    "label": label,
                     "sources": [],
                     "required": bool(row.get("required", True)),
                     "metadata": {},
                 },
             )
+            if dependency_type in {"extension", "project_connection"} and current["label"] == ref:
+                current["label"] = label
             for source in _as_list(row.get("sources")):
                 if _text(source) and source not in current["sources"]:
                     current["sources"].append(source)
             current["required"] = bool(current.get("required", True) and row.get("required", True))
             current["metadata"].update(_as_dict(row.get("metadata")))
         return list(deduped.values())
+
+    def _label_extension_dependencies(self, rows: list[dict[str, Any]]) -> None:
+        """Use portable extension names in preflight without changing references."""
+        names_by_install: dict[str, str] = {}
+        names_by_extension: dict[str, str] = {}
+        for row in rows:
+            if row["dependency_type"] != "extension" or _invalid_dependency_ref(row["ref"]):
+                continue
+            ref = row["ref"]
+            metadata = row["metadata"]
+            extension_id = _text(metadata.get("extension_id") or metadata.get("extension_id_hint"))
+            if row["label"] == ref and extension_id:
+                row["label"] = extension_id
+            name = row["label"]
+            if name != ref:
+                names_by_install[ref] = name
+            if extension_id and name != extension_id:
+                names_by_extension.setdefault(extension_id, name)
+
+        for row in rows:
+            if row["dependency_type"] != "project_connection" or _invalid_dependency_ref(
+                row["ref"]
+            ):
+                continue
+            metadata = row["metadata"]
+            extension_id = _text(metadata.get("extension_id"))
+            if extension_id:
+                name = names_by_extension.get(extension_id, extension_id)
+            else:
+                name = names_by_install.get(_text(metadata.get("extension_install_id")), "")
+            if name and row["label"] != name:
+                label = row["label"]
+                row["label"] = name if label == row["ref"] else f"{label} ({name})"

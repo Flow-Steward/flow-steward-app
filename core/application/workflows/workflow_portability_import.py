@@ -418,12 +418,14 @@ class WorkflowPortabilityImportMixin:
                     }
                 )
 
+        dependency_rows = self._dedupe_dependency_rows(dependencies)
+        self._label_extension_dependencies(dependency_rows)
         preflight_dependencies = [
             self._bundled_child_dependency(item, resolution_index)
             if _text(item.get("dependency_type")) == "child_workflow"
             and _text(item.get("ref")) in carried_ids
             else self._classify_dependency(item, resolution_index)
-            for item in self._dedupe_dependency_rows(dependencies)
+            for item in dependency_rows
         ]
         preflight_dependencies.extend(definition_plan["rows"])
         preflight_dependencies.extend(
