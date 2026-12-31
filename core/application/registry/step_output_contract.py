@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from jsonschema import Draft202012Validator
-from jsonschema.exceptions import SchemaError
+from jsonschema.exceptions import SchemaError, ValidationError, best_match
 from psycopg import Error as DatabaseError
 
 from core.application.registry.output_contract_fields import (
@@ -29,6 +29,18 @@ from core.application.registry.published_block_selection import (
     in_account_scope,
     select_agent_block_key,
 )
+
+
+def _problem_location(problem: ValidationError) -> str:
+    """Where a value breaks its structure: field names only, never the value itself."""
+    path = "".join(
+        f"[{part}]" if isinstance(part, int) else f".{part}" for part in problem.absolute_path
+    ).lstrip(".")
+    where = f" at '{path}'" if path else ""
+    if problem.validator == "required" and isinstance(problem.instance, dict):
+        missing = [str(key) for key in problem.validator_value if key not in problem.instance]
+        where += f": missing {', '.join(missing)}"
+    return where
 
 
 @dataclass(frozen=True)
@@ -63,11 +75,12 @@ class StepOutputContract:
                 validator = Draft202012Validator(row["contract_schema"])
                 try:
                     _canonical(value)
-                    valid = validator.is_valid(value)
+                    problem = best_match(validator.iter_errors(value))
+                    where = _problem_location(problem) if problem else None
                 except (TypeError, ValueError):
-                    valid = False
-                if not valid:
-                    errors.append(f"Invalid type or value for output '{name}'")
+                    where = ""
+                if where is not None:
+                    errors.append(f"Invalid type or value for output '{name}'{where}")
         return errors
 
     @classmethod

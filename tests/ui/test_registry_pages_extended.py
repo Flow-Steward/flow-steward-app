@@ -547,12 +547,7 @@ class TestRegistryDataContractsPage:
         assert "kind" in (config.get("filters") or [])
         assert "_projection_label" in (config.get("filters") or [])
         assert "_sync_label" in (config.get("filters") or [])
-        assert (
-            page.locator(
-                "text=Data contracts are generated and synchronized from registry definitions."
-            ).count()
-            > 0
-        )
+        assert page.locator("text=Open a structure to see its fields.").count() > 0
         assert page.locator("a[href='/registry/fields']").count() > 0
         assert page.locator("a[href='/registry/published-blocks']").count() > 0
 

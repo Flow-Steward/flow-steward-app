@@ -14,6 +14,7 @@ import uuid
 from typing import Any
 
 from core.application.registry.projected_artifact_rows import _durable_projection_install_id
+from core.application.registry.skill_io_structures import is_own_structure_id, structure_problem
 from core.application.workflows.workflow_portability_common import (
     DEFINITIONS_BUNDLE_KEY,
     WorkflowPortabilityError,
@@ -129,7 +130,10 @@ def definitions_have_entries(definitions: dict[str, Any]) -> bool:
 
 
 def _portable_io(rows: Any, *, contract_ids: set[str] | None = None) -> list[dict[str, Any]]:
-    """Ordered I/O fields; `contract_id` only where it names a carried contract."""
+    """Ordered I/O fields; `contract_id` only where it names a carried contract.
+
+    A structure that belongs to the field itself travels on it as `schema`.
+    """
     portable: list[dict[str, Any]] = []
     for row in _as_list(rows):
         if not isinstance(row, dict) or not _text(row.get("name")):
@@ -139,6 +143,8 @@ def _portable_io(rows: Any, *, contract_ids: set[str] | None = None) -> list[dic
         contract_id = _text(row.get("contract_id"))
         if contract_ids is not None and contract_id and contract_id in contract_ids:
             item["contract_id"] = contract_id
+        elif is_own_structure_id(contract_id) and _as_dict(row.get("contract_schema")):
+            item["schema"] = _as_dict(row.get("contract_schema"))
         portable.append(item)
     return portable
 
@@ -318,8 +324,9 @@ class WorkflowPortabilityArtifactsMixin:
         for row in skill_rows:
             for key in ("_inputs", "_outputs", "expected_inputs", "expected_outputs"):
                 for item in _as_list(row.get(key)):
-                    if isinstance(item, dict) and _text(item.get("contract_id")):
-                        pending.append(_text(item.get("contract_id")))
+                    contract_id = _text(item.get("contract_id")) if isinstance(item, dict) else ""
+                    if contract_id and not is_own_structure_id(contract_id):
+                        pending.append(contract_id)
         ordered: list[dict[str, Any]] = []
         placed: set[str] = set()
         visiting: set[str] = set()
@@ -541,11 +548,13 @@ def _validate_io(rows: Any, path: str) -> None:
         row_path = f"{path}[{index}]"
         if not isinstance(row, dict) or not _text(row.get("name")):
             raise _definition_error("Each I/O field needs a name.", row_path)
-        extra = sorted(str(key) for key in row if key not in (*_IO_FIELDS, "contract_id"))
+        extra = sorted(str(key) for key in row if key not in (*_IO_FIELDS, "contract_id", "schema"))
         if extra:
             raise _definition_error(
                 f"Unknown fields: {', '.join(extra)}.", f"{row_path}.{extra[0]}"
             )
+        if "schema" in row and (problem := structure_problem(row.get("type"), row["schema"])):
+            raise _definition_error(f"{problem[0].upper()}{problem[1:]}.", f"{row_path}.schema")
 
 
 def _validate_definition_shape(section: str, item: dict[str, Any], path: str) -> None:

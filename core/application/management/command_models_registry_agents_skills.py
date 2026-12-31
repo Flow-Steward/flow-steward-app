@@ -147,20 +147,40 @@ class SkillPatch(BaseModel):
     tags: list[str] | None = None
 
 
+_ITEM_SCHEMA_DESCRIPTION = (
+    "The structure of a json or list field as JSON Schema (type 'object' or 'array'). It "
+    "belongs to this field of this skill; the model is asked for it and its answer is "
+    "checked against it. List every property in required and set additionalProperties to "
+    "false; let a value be absent with anyOf and {'type': 'null'}. Send it back unchanged to "
+    "keep it: a field sent without schema and contract_id loses its structure. When it is "
+    "set, contract_id is ignored."
+)
+
+
 class InputItem(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
     name: str
     type: str = "text"
     description: str = ""
     required: bool = False
     contract_id: str | None = None
+    schema_body: dict[str, Any] | None = Field(
+        default=None, alias="schema", description=_ITEM_SCHEMA_DESCRIPTION
+    )
 
 
 class OutputItem(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
     name: str
     type: str = "text"
     description: str = ""
     required: bool = True
     contract_id: str | None = None
+    schema_body: dict[str, Any] | None = Field(
+        default=None, alias="schema", description=_ITEM_SCHEMA_DESCRIPTION
+    )
 
 
 __all__ = [

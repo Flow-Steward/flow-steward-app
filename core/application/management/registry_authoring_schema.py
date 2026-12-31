@@ -32,6 +32,13 @@ _LAST_WRITE_WINS = (
     "changing it, and after an uncertain result read it again instead of retrying blindly."
 )
 
+_STRUCTURE_RULE = (
+    "An output the workflow reads field by field must have type json or list and a schema "
+    "(JSON Schema of the exact fields). The model is then asked for that structure and its "
+    "answer is checked against it. Do not describe a JSON format in instructions and return "
+    "it in a text output: nothing checks it, and malformed JSON is passed on."
+)
+
 _AGENT_CREATE_RULES = [
     "agent_id is required and must match [a-z][a-z0-9_]*.",
     "A taken agent_id (also by an object the caller cannot see, or one in Trash) is "
@@ -67,6 +74,7 @@ _SKILL_CREATE_RULES = [
     _NAME_CONFLICT,
     "Omitted fields take the defaults shown in the schema; enabled defaults to false.",
     "expected_inputs/expected_outputs items follow the contract item schemas below.",
+    _STRUCTURE_RULE,
     "Saving an enabled skill requires a valid readiness result; otherwise 400 "
     "'Contract validation failed' with the issues, and nothing is saved.",
 ]
@@ -172,6 +180,7 @@ def skill_authoring_schema() -> RegistryAuthoringSchemaView:
             "outputs": {
                 "route": "PUT /api/skills/{skill_id}/outputs (replaces the whole list)",
                 "mcp_tool": "skill_outputs_set",
+                "structure": _STRUCTURE_RULE,
                 "item_json_schema": OutputItem.model_json_schema(),
             },
             "mcp_tools": {

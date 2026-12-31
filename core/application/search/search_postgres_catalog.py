@@ -186,7 +186,9 @@ def _catalog_query(
         """  # nosec B608 -- identifiers come from the fixed group map above.
         if group == "data_contracts":
             sql = sql.replace(
-                "WHERE r.enabled = true", "WHERE r.enabled = true AND r.deleted_at IS NULL"
+                "WHERE r.enabled = true",
+                "WHERE r.enabled = true AND r.deleted_at IS NULL "
+                "AND COALESCE(r.derived_from_kind, '') <> 'skill_io'",
             )
         return sql, [contains, contains, contains], route
 

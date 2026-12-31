@@ -34,12 +34,12 @@ import { SaveErrorAlert, SaveStatusBadge } from "@/pages/registry/shared/save-fe
 import {
   ContractEditorCard,
   type ContractDraftItem,
-  type DataContractOption,
   emptyContractDraftItem,
-  isStructuredContractValueType,
   normalizeCatalogFieldOptions,
   normalizeContractDraftItems,
+  normalizeDataContractOptions,
 } from "./contract-editor";
+import { contractItemsPayload, outputsProblem, outputsWithoutStructure } from "./contract-items";
 import { firstStringFromUnknownValue, isTruthy } from "@/lib/utils/unknown-values";
 import { ignoreAsyncResult } from "@/lib/utils/async";
 
@@ -72,21 +72,6 @@ type SkillDraft = {
   safeForAutoUse: boolean;
   useCases: string;
 };
-
-function normalizeDataContractOptions(rows: Array<Record<string, unknown>>): DataContractOption[] {
-  return rows
-    .map((row) => {
-      const id = firstStringFromUnknownValue([row.contract_id, row.id, ""]).trim();
-      if (!id) {
-        return null;
-      }
-      return {
-        id,
-        label: firstStringFromUnknownValue([row.display_name, id]).trim() || id,
-      };
-    })
-    .filter(isTruthy);
-}
 
 export function RegistrySkillsDetailPage() {
   const { t } = useI18n();
@@ -283,21 +268,17 @@ export function RegistrySkillsDetailPage() {
     }
 
     const drafts = kind === "inputs" ? inputDrafts : outputDrafts;
-    const filtered = drafts
-      .map((item) => ({
-        contract_id: isStructuredContractValueType(item.type) ? item.contract_id.trim() : "",
-        description: item.description.trim(),
-        name: item.name.trim(),
-        required: item.required,
-        type: item.type.trim() || "text",
-      }))
-      .filter((item) => Boolean(item.name));
+    const problem = kind === "outputs" ? outputsProblem(drafts, t) : "";
+    if (problem) {
+      setContractStatus(problem);
+      return;
+    }
 
     setContractStatus("");
 
     try {
       await fetchJson<unknown>(`/api/skills/${encodeURIComponent(skillId)}/${kind}`, {
-        body: JSON.stringify(filtered),
+        body: JSON.stringify(contractItemsPayload(drafts)),
         method: "PUT",
       });
       await Promise.all([
@@ -305,7 +286,11 @@ export function RegistrySkillsDetailPage() {
         historyQuery.refetch(),
         contractQuery.refetch(),
       ]);
-      setContractStatus("Saved.");
+      const unset = kind === "outputs" ? outputsWithoutStructure(drafts) : 0;
+      // The card colours a status by its first word, so "Saved." stays literal.
+      setContractStatus(unset
+        ? `Saved. ${t("react.registry.structure_outputs_unset", "Outputs still without a structure: {count}.", { count: unset })}`
+        : "Saved.");
     } catch (error) {
       const message = error instanceof Error ? error.message : kind === "inputs"
         ? t("react.registry.display_failed_save_inputs", "Failed to save inputs.")
@@ -543,6 +528,7 @@ export function RegistrySkillsDetailPage() {
       />
       <ContractEditorCard
         addLabel={t("react.registry.display_add_output", "+ Add Output")}
+        contractControl="structure"
         contractOptions={dataContractOptions}
         emptyMessage={t("react.registry.no_expected_outputs_defined_yet", "No expected outputs defined yet.")}
         fieldOptions={fieldOptions}

@@ -304,8 +304,15 @@ def test_authored_precise_schema_views_are_exact_and_reject_wrong_shape(schema_o
         == authored
     )
     assert contract.validate({"result": {"n": 0}}) == []
-    for wrong in ["scalar", {"n": "zero"}, {}, {"n": 0, "extra": True}]:
-        assert contract.validate({"result": wrong}) == ["Invalid type or value for output 'result'"]
+    for wrong, place in [
+        ("scalar", ""),
+        ({"n": "zero"}, " at 'n'"),
+        ({}, ": missing n"),
+        ({"n": 0, "extra": True}, ""),
+    ]:
+        assert contract.validate({"result": wrong}) == [
+            f"Invalid type or value for output 'result'{place}"
+        ]
     authored["properties"]["n"]["type"] = "string"
     assert contract.validate({"result": {"n": 0}}) == []
 

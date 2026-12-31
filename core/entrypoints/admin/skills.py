@@ -553,9 +553,12 @@ def restore_skill_revision(
     },
 )
 def get_skill_inputs(skill_id: str, request: Request):
-    db = _get_db()
-    _require_skill_in_scope(db, skill_id, request)
-    return db.get_skill_inputs(skill_id)
+    try:
+        return _skill_command_service().get_skill_contract_items(
+            skill_id, "inputs", scope=request_scope(request)
+        )
+    except ServiceError as exc:
+        raise_service_http_error(exc)
 
 
 @router.put(
@@ -575,7 +578,7 @@ def set_skill_inputs(skill_id: str, request: Request, inputs: list[InputItem]):
         return _skill_command_service().set_skill_contract_items(
             skill_id,
             "inputs",
-            [item.model_dump() for item in inputs],
+            [item.model_dump(by_alias=True) for item in inputs],
             scope=request_scope(request),
         )
     except ServiceError as exc:
@@ -595,9 +598,12 @@ def set_skill_inputs(skill_id: str, request: Request, inputs: list[InputItem]):
     },
 )
 def get_skill_outputs(skill_id: str, request: Request):
-    db = _get_db()
-    _require_skill_in_scope(db, skill_id, request)
-    return db.get_skill_outputs(skill_id)
+    try:
+        return _skill_command_service().get_skill_contract_items(
+            skill_id, "outputs", scope=request_scope(request)
+        )
+    except ServiceError as exc:
+        raise_service_http_error(exc)
 
 
 @router.put(
@@ -617,7 +623,7 @@ def set_skill_outputs(skill_id: str, request: Request, outputs: list[OutputItem]
         return _skill_command_service().set_skill_contract_items(
             skill_id,
             "outputs",
-            [item.model_dump() for item in outputs],
+            [item.model_dump(by_alias=True) for item in outputs],
             scope=request_scope(request),
         )
     except ServiceError as exc:

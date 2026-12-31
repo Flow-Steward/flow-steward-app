@@ -338,6 +338,7 @@
     "core/application/registry/registry_manager.py",
     "core/application/registry/saved_query_contract.py",
     "core/application/registry/seed_builder_metadata_sync.py",
+    "core/application/registry/skill_io_structures.py",
     "core/application/registry/skill_manifest.py",
     "core/application/registry/skill_registry.py",
     "core/application/registry/state_selector_shape.py",

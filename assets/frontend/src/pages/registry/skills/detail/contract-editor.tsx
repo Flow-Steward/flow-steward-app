@@ -4,12 +4,24 @@ import { useEffect, useRef, useState } from "react";
 
 import { DsCheckbox, DsSelect } from "@/components/shared/design-system";
 import { firstStringFromUnknownValue, isTruthy, stringFromUnknownValue } from "@/lib/utils/unknown-values";
+import type { JsonSchema, StructureDraft } from "@/pages/registry/shared/structure-model";
+
+import { isOwnStructureId, structureForType, structureKindOf } from "./contract-items";
+import { OutputStructure } from "./output-structure";
 
 export type ContractDraftItem = {
   contract_id: string;
   description: string;
+  /** Keeps a row's inputs and panels attached to it while rows are added and removed. */
+  draftKey?: string;
+  /** The schema of the shared structure the row links to, for reading only. */
+  linkedSchema?: JsonSchema | null;
   name: string;
   required: boolean;
+  /** The field's own structure as it is stored. */
+  schema?: JsonSchema | null;
+  /** The field's own structure once it is edited here. */
+  structure?: StructureDraft;
   type: string;
 };
 
@@ -22,8 +34,12 @@ export type CatalogFieldOption = {
 };
 
 export type DataContractOption = {
+  enabled?: boolean;
   id: string;
+  kind?: string;
   label: string;
+  schema?: JsonSchema | null;
+  skillCount?: number;
 };
 
 type SearchableOption = {
@@ -40,7 +56,6 @@ const CONTRACT_VALUE_TYPE_LABEL_KEYS = {
   number: "react.workflows.number",
   boolean: "react.workflows.boolean",
 } as const;
-const STRUCTURED_CONTRACT_VALUE_TYPES = new Set(["json", "list"]);
 
 /**
  * The published inset surface plus layout utilities only. Column spans are the
@@ -49,30 +64,38 @@ const STRUCTURED_CONTRACT_VALUE_TYPES = new Set(["json", "list"]);
 const CONTRACT_EDITOR_ROW_CLASS =
   "fs-surface-radius fs-surface-inset border border-subtle grid gap-3 p-3 md:grid-cols-12 md:items-start";
 
+let nextDraftKey = 0;
+
 export function emptyContractDraftItem(required: boolean): ContractDraftItem {
+  nextDraftKey += 1;
   return {
     contract_id: "",
     description: "",
+    draftKey: `new-${nextDraftKey}`,
     name: "",
     required,
     type: "text",
   };
 }
 
-export function isStructuredContractValueType(valueType: string): boolean {
-  return STRUCTURED_CONTRACT_VALUE_TYPES.has(firstStringFromUnknownValue([valueType, ""]).trim().toLowerCase());
+function schemaFromUnknown(value: unknown): JsonSchema | null {
+  return value && typeof value === "object" && !Array.isArray(value) ? (value as JsonSchema) : null;
 }
 
 function normalizeContractDraftItem(
   row: Record<string, unknown>,
   requiredByDefault: boolean,
+  index: number,
 ): ContractDraftItem {
   return {
     contract_id: firstStringFromUnknownValue([row.contract_id, row.data_contract_id, ""]).trim(),
     description: firstStringFromUnknownValue([row.description, row.notes, ""]).trim(),
+    draftKey: `stored-${index}`,
+    linkedSchema: schemaFromUnknown(row.contract_schema),
     name: firstStringFromUnknownValue([row.name, row.output, row.field, ""]).trim(),
     required:
       typeof row.required === "boolean" ? row.required : requiredByDefault,
+    schema: schemaFromUnknown(row.schema),
     type: firstStringFromUnknownValue([row.type, row.kind, row.value_type, "text"]).trim() || "text",
   };
 }
@@ -81,7 +104,26 @@ export function normalizeContractDraftItems(
   rows: Array<Record<string, unknown>>,
   requiredByDefault: boolean,
 ): ContractDraftItem[] {
-  return rows.map((row) => normalizeContractDraftItem(row, requiredByDefault));
+  return rows.map((row, index) => normalizeContractDraftItem(row, requiredByDefault, index));
+}
+
+export function normalizeDataContractOptions(rows: Array<Record<string, unknown>>): DataContractOption[] {
+  return rows
+    .map((row) => {
+      const id = firstStringFromUnknownValue([row.contract_id, row.id, ""]).trim();
+      if (!id) {
+        return null;
+      }
+      return {
+        enabled: row.enabled !== false,
+        id,
+        kind: firstStringFromUnknownValue([row.kind, ""]).trim(),
+        label: firstStringFromUnknownValue([row.display_name, id]).trim() || id,
+        schema: schemaFromUnknown(row.schema_json),
+        skillCount: typeof row.skill_count === "number" ? row.skill_count : 0,
+      };
+    })
+    .filter(isTruthy);
 }
 
 export function normalizeCatalogFieldOptions(rows: Array<Record<string, unknown>>): CatalogFieldOption[] {
@@ -107,7 +149,7 @@ export function normalizeCatalogFieldOptions(rows: Array<Record<string, unknown>
  * roles rather than two colours of the same one.
  */
 function statusClass(status: string) {
-  return /saved/i.test(status) ? "fs-field-helper" : "fs-ink-danger";
+  return /^saved/i.test(status) ? "fs-field-helper" : "fs-ink-danger";
 }
 
 /**
@@ -294,7 +336,7 @@ export function ContractEditorCard({
   saveLabel,
   saveStatus,
   saving,
-  showDataContract = true,
+  contractControl = "picker",
   title,
 }: Readonly<{
   addLabel: string;
@@ -310,8 +352,11 @@ export function ContractEditorCard({
   saveLabel: string;
   saveStatus: string;
   saving: boolean;
-  /** False where the fields store no data contract (an agent's own fields). */
-  showDataContract?: boolean;
+  /**
+   * How a JSON or list field says what it contains: by describing the structure, by
+   * linking a data contract, or not at all (an agent's own fields store neither).
+   */
+  contractControl?: "none" | "picker" | "structure";
   title: string;
 }>) {
   const { t } = useI18n();
@@ -320,18 +365,20 @@ export function ContractEditorCard({
       <div className="fs-panel-heading">
         <div>
           <h2 className="fs-panel-title">{title}</h2>
-          <p>{t("react.registry.link_canonical_fields_when_possible_to_keep_workflow_contracts_aligned", "Link canonical fields when possible to keep workflow contracts aligned.")}</p>
+          <p>{contractControl === "structure"
+            ? t("react.registry.structure_outputs_help", "What this skill must return. For JSON and lists, describe the fields, and every answer is checked against them.")
+            : t("react.registry.link_canonical_fields_when_possible_to_keep_workflow_contracts_aligned", "Link canonical fields when possible to keep workflow contracts aligned.")}</p>
         </div>
         <button className="fs-button" onClick={onAdd} type="button">
           {addLabel}
         </button>
       </div>
       {items.map((item, index) => (
-        <div className={CONTRACT_EDITOR_ROW_CLASS} key={`${title}:${index}:${item.name || "new"}`}>
+        <div className={CONTRACT_EDITOR_ROW_CLASS} key={item.draftKey || `${title}:${index}`}>
           {(() => {
             const selectedField = fieldOptions.find((option) => option.fieldKey === item.name);
             const catalogFieldValue = selectedField ? selectedField.fieldKey : "";
-            const structuredType = isStructuredContractValueType(item.type);
+            const structuredType = Boolean(structureKindOf(item.type));
 
             return (
               <>
@@ -359,6 +406,8 @@ export function ContractEditorCard({
                         contract_id: selected.contractId,
                         description: selected.description,
                         name: selected.fieldKey,
+                        schema: null,
+                        structure: undefined,
                         type: selected.valueType,
                       });
                     }}
@@ -372,7 +421,7 @@ export function ContractEditorCard({
                     value={catalogFieldValue}
                   />
                 </div>
-                <div className={showDataContract ? "fs-field md:col-span-4" : "fs-field md:col-span-7"}>
+                <div className={contractControl === "picker" ? "fs-field md:col-span-4" : "fs-field md:col-span-7"}>
                   <label className="fs-field-label" htmlFor={`${title}-name-${index}`}>
                     {t("settings.mcp.fields.name", "Name")}</label>
                   <input
@@ -389,12 +438,7 @@ export function ContractEditorCard({
                   <DsSelect
                     ariaLabel={t("trash.columns.type", "Type")}
                     onChange={(nextType) => {
-                      onChange(index, {
-                        contract_id: isStructuredContractValueType(nextType)
-                          ? item.contract_id
-                          : "",
-                        type: nextType,
-                      });
+                      onChange(index, { ...structureForType(item, nextType), type: nextType });
                     }}
                     options={CONTRACT_VALUE_TYPES.map((valueType) => ({
                       label: t(CONTRACT_VALUE_TYPE_LABEL_KEYS[valueType], valueType),
@@ -403,7 +447,7 @@ export function ContractEditorCard({
                     value={item.type}
                   />
                 </div>
-                {showDataContract ? (
+                {contractControl === "picker" ? (
                 <div className="fs-field md:col-span-3">
                   <span className="fs-field-label">{t("trash.type.registry_data_contract", "Data Contract")}</span>
                   <SearchablePicker
@@ -411,11 +455,16 @@ export function ContractEditorCard({
                     disabled={!structuredType}
                     emptyLabel={structuredType ? t("registry.skill_detail.io.no_contract", "No contract") : t("react.registry.only_for_json_list", "Only for JSON/list")}
                     emptySearchMessage={t("react.registry.no_data_contracts_match_search", "No data contracts match your search.")}
-                    onSelect={(selectedValue) => onChange(index, { contract_id: selectedValue })}
-                    options={contractOptions.map((option) => ({
-                      label: option.label,
-                      value: option.id,
-                    }))}
+                    onSelect={(selectedValue) => onChange(index, {
+                      contract_id: selectedValue,
+                      ...(isOwnStructureId(selectedValue) ? {} : { schema: null, structure: undefined }),
+                    })}
+                    options={[
+                      ...(isOwnStructureId(item.contract_id)
+                        ? [{ label: t("react.registry.structure_own", "Own structure"), value: item.contract_id }]
+                        : []),
+                      ...contractOptions.map((option) => ({ label: option.label, value: option.id })),
+                    ]}
                     placeholder={t("react.registry.data_contract", "Data contract")}
                     searchPlaceholder={t("react.registry.search_data_contracts", "Search data contracts")}
                     value={structuredType ? item.contract_id : ""}
@@ -450,6 +499,13 @@ export function ContractEditorCard({
                   >
                     {t("extensions.repeater.remove", "Remove")}</button>
                 </div>
+                {contractControl === "structure" && structuredType ? (
+                  <OutputStructure
+                    contractOptions={contractOptions}
+                    item={item}
+                    onChange={(next) => onChange(index, next)}
+                  />
+                ) : null}
               </>
             );
           })()}

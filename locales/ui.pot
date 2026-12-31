@@ -8625,18 +8625,6 @@ msgstr ""
 msgid "react.registry.data_contract"
 msgstr ""
 
-msgid "react.registry.data_contracts"
-msgstr ""
-
-msgid "react.registry.data_contracts_are_generated_and_synchronized_from_registry_definitions_direct_edits_are_disabled_so_workflow_"
-msgstr ""
-
-msgid "react.registry.data_contracts_are_generated_and_synchronized_from_registry_definitions_direct_mutations_are_disabled_so_workf"
-msgstr ""
-
-msgid "react.registry.data_contracts_are_now_managed_from_react_while_preserving_current_backend_validation"
-msgstr ""
-
 msgid "react.registry.dataset"
 msgstr ""
 
@@ -11047,6 +11035,198 @@ msgid "react.registry.stored_securely_in_secret_refs"
 msgstr ""
 
 msgid "react.registry.stored_securely_in_secret_refs_leave_blank_to_keep_the_existing_stored_secret"
+msgstr ""
+
+msgid "react.registry.structure"
+msgstr ""
+
+msgid "react.registry.structure_add_by_hand"
+msgstr ""
+
+msgid "react.registry.structure_add_field"
+msgstr ""
+
+msgid "react.registry.structure_add_inside"
+msgstr ""
+
+msgid "react.registry.structure_allowed_values"
+msgstr ""
+
+msgid "react.registry.structure_allowed_values_example"
+msgstr ""
+
+msgid "react.registry.structure_create_fields"
+msgstr ""
+
+msgid "react.registry.structure_derived_help"
+msgstr ""
+
+msgid "react.registry.structure_example"
+msgstr ""
+
+msgid "react.registry.structure_example_help"
+msgstr ""
+
+msgid "react.registry.structure_example_invalid"
+msgstr ""
+
+msgid "react.registry.structure_example_list_for_json"
+msgstr ""
+
+msgid "react.registry.structure_example_no_fields"
+msgstr ""
+
+msgid "react.registry.structure_example_replaces"
+msgstr ""
+
+msgid "react.registry.structure_field"
+msgstr ""
+
+msgid "react.registry.structure_field_count"
+msgstr ""
+
+msgid "react.registry.structure_field_description"
+msgstr ""
+
+msgid "react.registry.structure_field_type"
+msgstr ""
+
+msgid "react.registry.structure_item_object"
+msgstr ""
+
+msgid "react.registry.structure_list_item"
+msgstr ""
+
+msgid "react.registry.structure_make_copy"
+msgstr ""
+
+msgid "react.registry.structure_missing_help"
+msgstr ""
+
+msgid "react.registry.structure_missing_title"
+msgstr ""
+
+msgid "react.registry.structure_no_fields"
+msgstr ""
+
+msgid "react.registry.structure_not_set"
+msgstr ""
+
+msgid "react.registry.structure_nullable_help"
+msgstr ""
+
+msgid "react.registry.structure_of"
+msgstr ""
+
+msgid "react.registry.structure_output_needs_name"
+msgstr ""
+
+msgid "react.registry.structure_outputs_help"
+msgstr ""
+
+msgid "react.registry.structure_outputs_unset"
+msgstr ""
+
+msgid "react.registry.structure_own"
+msgstr ""
+
+msgid "react.registry.structure_page_help"
+msgstr ""
+
+msgid "react.registry.structure_paste_example"
+msgstr ""
+
+msgid "react.registry.structure_preview"
+msgstr ""
+
+msgid "react.registry.structure_problem_duplicate_name"
+msgstr ""
+
+msgid "react.registry.structure_problem_empty_object"
+msgstr ""
+
+msgid "react.registry.structure_problem_field_name"
+msgstr ""
+
+msgid "react.registry.structure_problem_options"
+msgstr ""
+
+msgid "react.registry.structure_remove_field"
+msgstr ""
+
+msgid "react.registry.structure_required"
+msgstr ""
+
+msgid "react.registry.structure_save"
+msgstr ""
+
+msgid "react.registry.structure_save_failed"
+msgstr ""
+
+msgid "react.registry.structure_schema_only"
+msgstr ""
+
+msgid "react.registry.structure_shared"
+msgstr ""
+
+msgid "react.registry.structure_shared_help"
+msgstr ""
+
+msgid "react.registry.structure_shared_read_only"
+msgstr ""
+
+msgid "react.registry.structure_this_object"
+msgstr ""
+
+msgid "react.registry.structure_this_output"
+msgstr ""
+
+msgid "react.registry.structure_too_many_nullable"
+msgstr ""
+
+msgid "react.registry.structure_too_many_nullable_help"
+msgstr ""
+
+msgid "react.registry.structure_type_boolean"
+msgstr ""
+
+msgid "react.registry.structure_type_choice"
+msgstr ""
+
+msgid "react.registry.structure_type_integer"
+msgstr ""
+
+msgid "react.registry.structure_type_list_number"
+msgstr ""
+
+msgid "react.registry.structure_type_list_object"
+msgstr ""
+
+msgid "react.registry.structure_type_list_text"
+msgstr ""
+
+msgid "react.registry.structure_type_number"
+msgstr ""
+
+msgid "react.registry.structure_type_object"
+msgstr ""
+
+msgid "react.registry.structure_type_text"
+msgstr ""
+
+msgid "react.registry.structure_use_existing"
+msgstr ""
+
+msgid "react.registry.structure_used_by"
+msgstr ""
+
+msgid "react.registry.structures"
+msgstr ""
+
+msgid "react.registry.structures_help"
+msgstr ""
+
+msgid "react.registry.structures_notice"
 msgstr ""
 
 msgid "react.registry.supplies"

@@ -9,6 +9,7 @@ from typing import Annotated
 from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
 
+from core.application.registry.skill_io_structures import is_own_structure_id
 from core.entrypoints.admin._registry_scope import (
     request_scope,
     require_default_registry_account,
@@ -30,10 +31,20 @@ def _get_db():
     return rm.db_store
 
 
+def _require_shared_contract(contract_id: str) -> None:
+    """A structure a skill describes for its own field is edited on the skill only."""
+    if is_own_structure_id(contract_id):
+        raise HTTPException(status_code=404, detail=f"Data contract '{contract_id}' not found")
+
+
 def _validate_data_contract_payload(payload: dict) -> None:
     contract_id = str(payload.get("contract_id") or "").strip()
     if not contract_id:
         raise HTTPException(status_code=400, detail="contract_id is required")
+    if is_own_structure_id(contract_id):
+        raise HTTPException(
+            status_code=400, detail="This contract_id is reserved for structures of skill fields"
+        )
     display_name = str(payload.get("display_name") or "").strip()
     if not display_name:
         raise HTTPException(status_code=400, detail="display_name is required")
@@ -91,7 +102,12 @@ class DataContractPatch(BaseModel):
 def list_data_contracts(request: Request, enabled_only: Annotated[bool, Query()] = False):
     require_default_registry_account(request_scope(request))
     db = _get_db()
-    return db.list_data_contracts(enabled_only=enabled_only)
+    usage = db.count_skills_by_contract()
+    return [
+        {**row, "skill_count": usage.get(str(row.get("contract_id") or ""), 0)}
+        for row in db.list_data_contracts(enabled_only=enabled_only)
+        if not is_own_structure_id(row.get("contract_id"))
+    ]
 
 
 @router.get(
@@ -105,11 +121,12 @@ def list_data_contracts(request: Request, enabled_only: Annotated[bool, Query()]
 )
 def get_data_contract(contract_id: str, request: Request):
     require_default_registry_account(request_scope(request))
+    _require_shared_contract(contract_id)
     db = _get_db()
     row = db.get_data_contract(contract_id)
     if not row:
         raise HTTPException(status_code=404, detail=f"Data contract '{contract_id}' not found")
-    return row
+    return {**row, "skill_count": db.count_skills_by_contract().get(contract_id, 0)}
 
 
 @router.post(
@@ -165,6 +182,7 @@ def update_data_contract(contract_id: str, body: DataContractSave, request: Requ
 )
 def patch_data_contract(contract_id: str, body: DataContractPatch, request: Request):
     require_default_registry_account(request_scope(request))
+    _require_shared_contract(contract_id)
     db = _get_db()
     existing = db.get_data_contract(contract_id)
     if not existing:
@@ -189,6 +207,7 @@ def patch_data_contract(contract_id: str, body: DataContractPatch, request: Requ
 )
 def toggle_data_contract(contract_id: str, request: Request):
     require_default_registry_account(request_scope(request))
+    _require_shared_contract(contract_id)
     db = _get_db()
     try:
         enabled = db.toggle_data_contract(contract_id)
@@ -208,6 +227,7 @@ def toggle_data_contract(contract_id: str, request: Request):
 )
 def delete_data_contract(contract_id: str, request: Request):
     require_default_registry_account(request_scope(request))
+    _require_shared_contract(contract_id)
     db = _get_db()
     try:
         db.delete_data_contract(contract_id, author=request_scope(request).actor_name)

@@ -280,8 +280,10 @@ describe("RegistrySkillsDetailPage", () => {
     const descriptionInputs = screen.getAllByRole("textbox", { name: "Description" });
     expect(descriptionInputs[0]).toHaveValue("Structured review approval payload");
 
-    const dataContractPickers = screen.getAllByLabelText("Data Contract");
-    expect(dataContractPickers[0]).toHaveTextContent("Approval Contract");
+    expect(screen.getByRole("link", { name: "Approval Contract" })).toHaveAttribute(
+      "href",
+      "/registry/data-contracts/dc-approval",
+    );
 
     const typeSelects = screen.getAllByLabelText("Type");
     expect(typeSelects[0]).toHaveTextContent("json");
@@ -307,7 +309,7 @@ describe("RegistrySkillsDetailPage", () => {
     });
   });
 
-  it("disables data contract selection for non-structured field types and clears stale contract ids", async () => {
+  it("removes the structure of an output that becomes plain text", async () => {
     mockedFetchRegistryDetail.mockImplementation(async () => ({
       category: "quality",
       description: "Validate implementation",
@@ -370,15 +372,12 @@ describe("RegistrySkillsDetailPage", () => {
     fireEvent.click(screen.getByRole("option", { name: /Approval Packet/ }));
 
     const typeSelect = screen.getAllByLabelText("Type")[0];
-    const contractPicker = screen.getAllByLabelText("Data Contract")[0];
-    expect(contractPicker).toHaveTextContent("Approval Contract");
-    expect(contractPicker).toBeEnabled();
+    expect(screen.getByRole("link", { name: "Approval Contract" })).toBeInTheDocument();
 
     fireEvent.click(typeSelect);
     fireEvent.click(screen.getByRole("option", { name: "text" }));
 
-    expect(contractPicker).toBeDisabled();
-    expect(contractPicker).toHaveTextContent("Only for JSON/list");
+    expect(screen.queryByRole("region", { name: /Structure of/ })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Save Outputs" }));
 

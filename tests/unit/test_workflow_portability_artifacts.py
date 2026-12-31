@@ -539,3 +539,26 @@ def test_guardrail_definitions_and_extension_dependencies_share_export_scope(
     assert [item["sources"] for item in extensions if item["install_id"] == "install-global"] == [
         ["guardrail.extension-rule-global"]
     ]
+
+
+def test_a_skills_own_structure_travels_on_its_field(store: _Store) -> None:
+    schema = {"type": "object", "properties": {"password": {"type": "string"}}}
+    store.skills["draft"]["_outputs"][0].update(
+        contract_id="skill_io:draft:output:draft", contract_schema=schema
+    )
+    bundle, _ = _export(store)
+    draft = next(s for s in bundle["definitions"]["skills"] if s["skill_id"] == "draft")
+
+    assert draft["expected_outputs"] == [
+        {"name": "draft", "type": "json", "required": True, "schema": schema}
+    ]
+    assert parse_definitions(bundle["definitions"]) == bundle["definitions"]
+
+
+def test_a_file_with_an_unusable_structure_is_refused_with_its_path() -> None:
+    field = {"name": "draft", "type": "json", "schema": {"type": "array"}}
+    skill = {"skill_id": "s", "display_name": "S", "expected_outputs": [field]}
+    with pytest.raises(WorkflowPortabilityError) as excinfo:
+        parse_definitions({"skills": [skill]})
+
+    assert excinfo.value.errors[0]["path"] == "definitions.skills[0].expected_outputs[0].schema"

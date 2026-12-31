@@ -43,6 +43,8 @@ type RegistryDetailSurfaceProps = {
   profile?: RegistryProfile;
   readOnly?: boolean;
   readOnlyNotice?: string;
+  /** A first tab with the record's structure, for records that are one. */
+  structurePanel?: (entity: RegistryEntity, onSaved: () => Promise<unknown>) => ReactNode;
   title: string;
 };
 
@@ -268,6 +270,7 @@ export function RegistryDetailSurface({
   profile,
   readOnly = false,
   readOnlyNotice,
+  structurePanel,
   title,
 }: Readonly<RegistryDetailSurfaceProps>) {
   const { t } = useI18n();
@@ -278,7 +281,10 @@ export function RegistryDetailSurface({
   const userTimezone = useUserTimezone();
   const entityId = firstStringFromUnknownValue([params[idParam], ""]).trim();
   const profileKey = profile || profileFromEndpoint(endpoint);
-  const tabs = tabLabelForProfile(profileKey, t);
+  const tabs = [
+    ...(structurePanel ? [{ key: "structure", label: t("react.registry.structure", "Structure") }] : []),
+    ...tabLabelForProfile(profileKey, t),
+  ];
   const [activeTab, setActiveTab] = useState<string>(tabs[0]?.key || "overview");
   const [saveStatus, setSaveStatus] = useState("");
   // The action that is running: only its button is busy, presses on the
@@ -529,6 +535,12 @@ export function RegistryDetailSurface({
           ))}
         </nav>
       </div>
+
+      {structurePanel && detailQuery.data ? (
+        <div className={tabPanelClass(activeTab, "structure")}>
+          {structurePanel(entity, () => Promise.all([detailQuery.refetch(), historyQuery.refetch()]))}
+        </div>
+      ) : null}
 
       <div className={tabPanelClass(activeTab, "overview")}>
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">

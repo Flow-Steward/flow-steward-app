@@ -8635,26 +8635,6 @@ msgstr "Duomenų ryšiai ({value0})"
 msgid "react.registry.data_contract"
 msgstr "Duomenų sutartis"
 
-msgid "react.registry.data_contracts"
-msgstr "Duomenų sutartys"
-
-msgid "react.registry.data_contracts_are_generated_and_synchronized_from_registry_definitions_direct_edits_are_disabled_so_workflow_"
-msgstr ""
-"Duomenų sutartys generuojamos ir sinchronizuojamos iš registro apibrėžimų. "
-"Tiesioginis redagavimas išjungtas, kad darbo eigų ir vykdymo schemos išliktų "
-"suderintos."
-
-msgid "react.registry.data_contracts_are_generated_and_synchronized_from_registry_definitions_direct_mutations_are_disabled_so_workf"
-msgstr ""
-"Duomenų sutartys generuojamos ir sinchronizuojamos iš registro apibrėžimų. "
-"Tiesioginiai pakeitimai išjungti, kad darbo eigų ir vykdymo schemos išliktų "
-"suderintos."
-
-msgid "react.registry.data_contracts_are_now_managed_from_react_while_preserving_current_backend_validation"
-msgstr ""
-"Duomenų sutartys tvarkomos React sąsajoje, išlaikant dabartinį serverio "
-"tikrinimą."
-
 msgid "react.registry.dataset"
 msgstr "Duomenų rinkinys"
 
@@ -11195,6 +11175,198 @@ msgid "react.registry.stored_securely_in_secret_refs_leave_blank_to_keep_the_exi
 msgstr ""
 "Saugiai saugoma slaptų duomenų nuorodose. Palikite tuščią, kad išlaikytumėte "
 "esamą saugomą slaptą reikšmę."
+
+msgid "react.registry.structure"
+msgstr "Struktūra"
+
+msgid "react.registry.structure_add_by_hand"
+msgstr "Pridėti laukus rankiniu būdu"
+
+msgid "react.registry.structure_add_field"
+msgstr "Pridėti lauką"
+
+msgid "react.registry.structure_add_inside"
+msgstr "Pridėti lauką į {name}"
+
+msgid "react.registry.structure_allowed_values"
+msgstr "Leidžiamos reikšmės"
+
+msgid "react.registry.structure_allowed_values_example"
+msgstr "pirma, antra, trečia"
+
+msgid "react.registry.structure_create_fields"
+msgstr "Sukurti laukus"
+
+msgid "react.registry.structure_derived_help"
+msgstr "Šią struktūrą tvarko pati platforma, todėl ją galima tik peržiūrėti."
+
+msgid "react.registry.structure_example"
+msgstr "Teisingo atsakymo pavyzdys"
+
+msgid "react.registry.structure_example_help"
+msgstr "Laukų pavadinimai ir tipai paimami iš pavyzdžio. Vėliau galite juos pataisyti."
+
+msgid "react.registry.structure_example_invalid"
+msgstr "Tai netinkamas JSON. Patikrinkite skliaustus, kablelius ir kabutes."
+
+msgid "react.registry.structure_example_list_for_json"
+msgstr "Tai sąrašas, o tipas yra JSON. Įklijuokite vieną objektą arba pakeiskite tipą į sąrašą."
+
+msgid "react.registry.structure_example_no_fields"
+msgstr "Pavyzdyje turi būti objektas su bent vienu lauku."
+
+msgid "react.registry.structure_example_replaces"
+msgstr "Tai pakeis dabartinius laukus."
+
+msgid "react.registry.structure_field"
+msgstr "Laukas"
+
+msgid "react.registry.structure_field_count"
+msgstr "Laukai: {count}"
+
+msgid "react.registry.structure_field_description"
+msgstr "Aprašymas modeliui"
+
+msgid "react.registry.structure_field_type"
+msgstr "Lauko tipas"
+
+msgid "react.registry.structure_item_object"
+msgstr "Objektas su laukais"
+
+msgid "react.registry.structure_list_item"
+msgstr "Vienas sąrašo elementas yra"
+
+msgid "react.registry.structure_make_copy"
+msgstr "Sukurti savo kopiją"
+
+msgid "react.registry.structure_missing_help"
+msgstr "Modelis čia gali grąžinti bet ką, o trūkstami ar neteisingai pavadinti laukai nebus pastebėti."
+
+msgid "react.registry.structure_missing_title"
+msgstr "Struktūra nenustatyta."
+
+msgid "react.registry.structure_no_fields"
+msgstr "Laukai neaprašyti."
+
+msgid "react.registry.structure_not_set"
+msgstr "Nenustatyta"
+
+msgid "react.registry.structure_nullable_help"
+msgstr "Neprivalomas laukas vis tiek grąžinamas, o kai reikšmės nėra, jame būna null."
+
+msgid "react.registry.structure_of"
+msgstr "{name} struktūra"
+
+msgid "react.registry.structure_output_needs_name"
+msgstr "Kiekvienam rezultatui su struktūra suteikite pavadinimą."
+
+msgid "react.registry.structure_outputs_help"
+msgstr "Ką šis įgūdis turi grąžinti. JSON ir sąrašams aprašykite laukus, ir kiekvienas atsakymas bus pagal juos tikrinamas."
+
+msgid "react.registry.structure_outputs_unset"
+msgstr "Rezultatų, kurie dar be struktūros: {count}."
+
+msgid "react.registry.structure_own"
+msgstr "Sava struktūra"
+
+msgid "react.registry.structure_page_help"
+msgstr "Kas turi būti JSON arba sąrašo reikšmėje. Bendram naudojimui sukurtas struktūras galima redaguoti skirtuke „Struktūra“."
+
+msgid "react.registry.structure_paste_example"
+msgstr "Įklijuoti JSON pavyzdį"
+
+msgid "react.registry.structure_preview"
+msgstr "Modelis turi grąžinti"
+
+msgid "react.registry.structure_problem_duplicate_name"
+msgstr "Du gretimi laukai turi tą patį pavadinimą."
+
+msgid "react.registry.structure_problem_empty_object"
+msgstr "Kiekviename objekte pridėkite bent vieną lauką."
+
+msgid "react.registry.structure_problem_field_name"
+msgstr "Kiekvienam laukui suteikite pavadinimą."
+
+msgid "react.registry.structure_problem_options"
+msgstr "Nurodykite kiekvieno lauko „Viena iš…“ leidžiamas reikšmes."
+
+msgid "react.registry.structure_remove_field"
+msgstr "Pašalinti lauką"
+
+msgid "react.registry.structure_required"
+msgstr "Privalomas"
+
+msgid "react.registry.structure_save"
+msgstr "Išsaugoti struktūrą"
+
+msgid "react.registry.structure_save_failed"
+msgstr "Struktūra neišsaugota."
+
+msgid "react.registry.structure_schema_only"
+msgstr "Šioje struktūroje yra taisyklių, kurių lentelė negali parodyti, todėl ji rodoma kaip JSON Schema. Ji veikia ir išsaugoma tokia, kokia yra."
+
+msgid "react.registry.structure_shared"
+msgstr "Bendra struktūra:"
+
+msgid "react.registry.structure_shared_help"
+msgstr "Pakeitimas čia galioja kiekvienam įgūdžiui, kuris naudoja šią struktūrą."
+
+msgid "react.registry.structure_shared_read_only"
+msgstr "Čia ją galima tik peržiūrėti, nes ją gali naudoti ir kiti įgūdžiai."
+
+msgid "react.registry.structure_this_object"
+msgstr "šį objektą"
+
+msgid "react.registry.structure_this_output"
+msgstr "šio rezultato"
+
+msgid "react.registry.structure_too_many_nullable"
+msgstr "Per daug neprivalomų laukų"
+
+msgid "react.registry.structure_too_many_nullable_help"
+msgstr "„Claude“ modeliai priima ne daugiau kaip {limit}. Šioje struktūroje jų yra {count}."
+
+msgid "react.registry.structure_type_boolean"
+msgstr "Taip / Ne"
+
+msgid "react.registry.structure_type_choice"
+msgstr "Viena iš…"
+
+msgid "react.registry.structure_type_integer"
+msgstr "Sveikasis skaičius"
+
+msgid "react.registry.structure_type_list_number"
+msgstr "Skaičių sąrašas"
+
+msgid "react.registry.structure_type_list_object"
+msgstr "Objektų sąrašas"
+
+msgid "react.registry.structure_type_list_text"
+msgstr "Tekstų sąrašas"
+
+msgid "react.registry.structure_type_number"
+msgstr "Skaičius"
+
+msgid "react.registry.structure_type_object"
+msgstr "Objektas"
+
+msgid "react.registry.structure_type_text"
+msgstr "Tekstas"
+
+msgid "react.registry.structure_use_existing"
+msgstr "Naudoti esamą struktūrą"
+
+msgid "react.registry.structure_used_by"
+msgstr "Ją naudojančių įgūdžių: {count}"
+
+msgid "react.registry.structures"
+msgstr "Struktūros"
+
+msgid "react.registry.structures_help"
+msgstr "Kas turi būti JSON ir sąrašų reikšmėse. Vieną struktūrą gali naudoti keli įgūdžiai."
+
+msgid "react.registry.structures_notice"
+msgstr "Atverkite struktūrą, kad pamatytumėte jos laukus. Platformos sukurtas struktūras galima tik peržiūrėti."
 
 msgid "react.registry.supplies"
 msgstr "pateikia"

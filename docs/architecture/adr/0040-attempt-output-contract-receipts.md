@@ -105,3 +105,30 @@ dependencies and publishes a fresh receipt; it does not prove an older contract.
 The receipt is host provenance inside the trusted runtime, not a signature or a new
 public input/API contract. Real provider and installed-worker acceptance remains a
 separate release verification step from fake-provider transport unit coverage.
+
+## Amendment 2026-12-31: a skill describes the structure of its own output
+
+Authors wrote the wanted JSON into skill instructions, because the only way to
+declare it was to link a data contract that could not be read or created in the
+product. The model then returned malformed or incomplete JSON and nothing checked it.
+
+- A JSON or list input or output of a skill may carry its structure as `schema`
+  (JSON Schema) in the admin API, in MCP and in workflow bundles.
+- It is stored as a data contract that belongs to that one field:
+  `skill_io:<skill_id>:<input|output>:<field>`, `derived_from_kind = 'skill_io'`.
+  The runtime already reads the contract of a skill row for native structured output
+  and for validation, so neither the runtime nor the database schema changes.
+- Such a structure is private. Another record cannot link it, the data-contract
+  routes and search do not return it, and the public projection does not put it on the
+  shared catalog field. Two skills with an output `result` keep separate structures.
+- Its life follows the skill: a save writes it, a rename moves it, a clone copies it,
+  a revision restores it, and a structure without a field is removed on the next save.
+- A linked shared contract stays possible. It is read-only on the skill and is edited,
+  for all skills that use it, on its own page.
+- The editor writes only the form every provider accepts: `additionalProperties` is
+  `false`, every property is in `required`, and an optional field may be `null`. A
+  schema with any other rule is shown as text and saved unchanged.
+- An error names the field that is wrong (`at 'supplier.name'`, `: missing total`)
+  and never its value.
+
+An older release refuses a workflow bundle that carries `schema` on a skill field.

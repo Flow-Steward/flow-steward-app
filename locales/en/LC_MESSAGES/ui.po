@@ -8496,25 +8496,6 @@ msgstr "Data connections ({value0})"
 msgid "react.registry.data_contract"
 msgstr "Data contract"
 
-msgid "react.registry.data_contracts"
-msgstr "Data contracts"
-
-msgid "react.registry.data_contracts_are_generated_and_synchronized_from_registry_definitions_direct_edits_are_disabled_so_workflow_"
-msgstr ""
-"Data contracts are generated and synchronized from registry definitions. "
-"Direct edits are disabled so workflow and runtime schemas stay consistent."
-
-msgid "react.registry.data_contracts_are_generated_and_synchronized_from_registry_definitions_direct_mutations_are_disabled_so_workf"
-msgstr ""
-"Data contracts are generated and synchronized from registry definitions. "
-"Direct mutations are disabled so workflow and runtime schemas stay "
-"consistent."
-
-msgid "react.registry.data_contracts_are_now_managed_from_react_while_preserving_current_backend_validation"
-msgstr ""
-"Data contracts are now managed from React while preserving current backend "
-"validation."
-
 msgid "react.registry.dataset"
 msgstr "Dataset"
 
@@ -11025,6 +11006,198 @@ msgid "react.registry.stored_securely_in_secret_refs_leave_blank_to_keep_the_exi
 msgstr ""
 "Stored securely in secret refs. Leave blank to keep the existing stored "
 "secret."
+
+msgid "react.registry.structure"
+msgstr "Structure"
+
+msgid "react.registry.structure_add_by_hand"
+msgstr "Add fields by hand"
+
+msgid "react.registry.structure_add_field"
+msgstr "Add field"
+
+msgid "react.registry.structure_add_inside"
+msgstr "Add field inside {name}"
+
+msgid "react.registry.structure_allowed_values"
+msgstr "Allowed values"
+
+msgid "react.registry.structure_allowed_values_example"
+msgstr "first, second, third"
+
+msgid "react.registry.structure_create_fields"
+msgstr "Create fields"
+
+msgid "react.registry.structure_derived_help"
+msgstr "The platform keeps this structure itself, so it is read-only."
+
+msgid "react.registry.structure_example"
+msgstr "Example of a correct answer"
+
+msgid "react.registry.structure_example_help"
+msgstr "Field names and types are taken from the example. You can correct them afterwards."
+
+msgid "react.registry.structure_example_invalid"
+msgstr "This is not valid JSON. Check the brackets, commas and quotes."
+
+msgid "react.registry.structure_example_list_for_json"
+msgstr "This is a list, but the type is JSON. Paste one object, or change the type to List."
+
+msgid "react.registry.structure_example_no_fields"
+msgstr "The example needs an object with at least one field."
+
+msgid "react.registry.structure_example_replaces"
+msgstr "This replaces the current fields."
+
+msgid "react.registry.structure_field"
+msgstr "Field"
+
+msgid "react.registry.structure_field_count"
+msgstr "Fields: {count}"
+
+msgid "react.registry.structure_field_description"
+msgstr "Description for the model"
+
+msgid "react.registry.structure_field_type"
+msgstr "Field type"
+
+msgid "react.registry.structure_item_object"
+msgstr "Object with fields"
+
+msgid "react.registry.structure_list_item"
+msgstr "One list item is"
+
+msgid "react.registry.structure_make_copy"
+msgstr "Make own copy"
+
+msgid "react.registry.structure_missing_help"
+msgstr "The model can return anything here, and missing or misnamed fields will not be noticed."
+
+msgid "react.registry.structure_missing_title"
+msgstr "The structure is not set."
+
+msgid "react.registry.structure_no_fields"
+msgstr "No fields are described."
+
+msgid "react.registry.structure_not_set"
+msgstr "Not set"
+
+msgid "react.registry.structure_nullable_help"
+msgstr "A field that is not required is still returned, with null when there is no value."
+
+msgid "react.registry.structure_of"
+msgstr "Structure of {name}"
+
+msgid "react.registry.structure_output_needs_name"
+msgstr "Give every output with a structure a name."
+
+msgid "react.registry.structure_outputs_help"
+msgstr "What this skill must return. For JSON and lists, describe the fields, and every answer is checked against them."
+
+msgid "react.registry.structure_outputs_unset"
+msgstr "Outputs still without a structure: {count}."
+
+msgid "react.registry.structure_own"
+msgstr "Own structure"
+
+msgid "react.registry.structure_page_help"
+msgstr "What a JSON or list value must contain. Structures made for shared use can be edited on the Structure tab."
+
+msgid "react.registry.structure_paste_example"
+msgstr "Paste example JSON"
+
+msgid "react.registry.structure_preview"
+msgstr "The model must return"
+
+msgid "react.registry.structure_problem_duplicate_name"
+msgstr "Two fields next to each other have the same name."
+
+msgid "react.registry.structure_problem_empty_object"
+msgstr "Add at least one field inside every object."
+
+msgid "react.registry.structure_problem_field_name"
+msgstr "Give every field a name."
+
+msgid "react.registry.structure_problem_options"
+msgstr "List the allowed values of every “One of…” field."
+
+msgid "react.registry.structure_remove_field"
+msgstr "Remove field"
+
+msgid "react.registry.structure_required"
+msgstr "Required"
+
+msgid "react.registry.structure_save"
+msgstr "Save structure"
+
+msgid "react.registry.structure_save_failed"
+msgstr "The structure was not saved."
+
+msgid "react.registry.structure_schema_only"
+msgstr "This structure has rules the table cannot show, so it is shown as JSON Schema. It works and is saved as it is."
+
+msgid "react.registry.structure_shared"
+msgstr "Shared structure:"
+
+msgid "react.registry.structure_shared_help"
+msgstr "A change here applies to every skill that uses this structure."
+
+msgid "react.registry.structure_shared_read_only"
+msgstr "It is read-only here, because other skills can use it too."
+
+msgid "react.registry.structure_this_object"
+msgstr "this object"
+
+msgid "react.registry.structure_this_output"
+msgstr "this output"
+
+msgid "react.registry.structure_too_many_nullable"
+msgstr "Too many fields that are not required"
+
+msgid "react.registry.structure_too_many_nullable_help"
+msgstr "Claude models accept at most {limit}. This structure has {count}."
+
+msgid "react.registry.structure_type_boolean"
+msgstr "Yes / No"
+
+msgid "react.registry.structure_type_choice"
+msgstr "One of…"
+
+msgid "react.registry.structure_type_integer"
+msgstr "Whole number"
+
+msgid "react.registry.structure_type_list_number"
+msgstr "List of numbers"
+
+msgid "react.registry.structure_type_list_object"
+msgstr "List of objects"
+
+msgid "react.registry.structure_type_list_text"
+msgstr "List of text"
+
+msgid "react.registry.structure_type_number"
+msgstr "Number"
+
+msgid "react.registry.structure_type_object"
+msgstr "Object"
+
+msgid "react.registry.structure_type_text"
+msgstr "Text"
+
+msgid "react.registry.structure_use_existing"
+msgstr "Use existing structure"
+
+msgid "react.registry.structure_used_by"
+msgstr "Skills using it: {count}"
+
+msgid "react.registry.structures"
+msgstr "Structures"
+
+msgid "react.registry.structures_help"
+msgstr "What JSON and list values must contain. One structure can be used by several skills."
+
+msgid "react.registry.structures_notice"
+msgstr "Open a structure to see its fields. Structures made by the platform are read-only."
 
 msgid "react.registry.supplies"
 msgstr "supplies"

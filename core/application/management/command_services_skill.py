@@ -28,6 +28,7 @@ from core.application.registry.projected_artifact_rows import (
     projection_aware_catalog_row,
     projection_aware_catalog_rows,
 )
+from core.application.registry.skill_io_structures import public_io_rows
 
 from .command_services_agent_rules import (
     contract_items_error,
@@ -61,9 +62,9 @@ def project_skill_contract_fields(skill: Mapping[str, Any] | None) -> dict[str, 
     stored_inputs = payload.get("_inputs")
     stored_outputs = payload.get("_outputs")
     if isinstance(stored_inputs, list):
-        payload["expected_inputs"] = list(stored_inputs)
+        payload["expected_inputs"] = public_io_rows(stored_inputs)
     if isinstance(stored_outputs, list):
-        payload["expected_outputs"] = list(stored_outputs)
+        payload["expected_outputs"] = public_io_rows(stored_outputs)
     return payload
 
 
@@ -123,12 +124,14 @@ class SkillCommandService:
             path_prefix=SKILL_EXPECTED_INPUTS_VALUE,
             default_required=False,
             db=db,
+            owner_skill_id=skill_id,
         )
         _, output_issues = validate_contract_items(
             data.get("expected_outputs") or [],
             path_prefix=SKILL_EXPECTED_OUTPUTS_VALUE,
             default_required=True,
             db=db,
+            owner_skill_id=skill_id,
         )
         if input_issues or output_issues:
             raise contract_items_error(
@@ -537,6 +540,7 @@ class SkillCommandService:
             ),
             default_required=kind == "outputs",
             db=db,
+            owner_skill_id=skill_id,
         )
         if issues:
             raise contract_items_error(
@@ -545,7 +549,19 @@ class SkillCommandService:
         getattr(db, f"set_skill_{kind}")(skill_id, items)
         self._reload_registry()
         db.materialize_agents_for_skill(skill_id)
-        return getattr(db, f"get_skill_{kind}")(skill_id)
+        return self._contract_items(db, skill_id, kind)
+
+    def get_skill_contract_items(
+        self, skill_id: str, kind: SkillIOKind, *, scope: ScopeContext
+    ) -> list[dict[str, Any]]:
+        """The skill's inputs or outputs, each own structure as the row's ``schema``."""
+        db = self._db()
+        self._require_skill(db, skill_id, scope)
+        return self._contract_items(db, skill_id, kind)
+
+    @staticmethod
+    def _contract_items(db: Any, skill_id: str, kind: SkillIOKind) -> list[dict[str, Any]]:
+        return public_io_rows(getattr(db, f"get_skill_{kind}")(skill_id))
 
 
 __all__ = [

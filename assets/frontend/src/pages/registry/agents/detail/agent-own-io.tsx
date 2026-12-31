@@ -149,7 +149,7 @@ export function AgentOwnIoPanel({
         saveLabel={isInputs ? t("react.registry.display_save_inputs", "Save Inputs") : t("react.registry.display_save_outputs", "Save Outputs")}
         saveStatus={status[kind]}
         saving={savingKind === kind || query.isFetching}
-        showDataContract={false}
+        contractControl="none"
         title={isInputs
           ? t("react.registry.agent_own_inputs", "Own Inputs")
           : t("react.registry.agent_own_outputs", "Own Outputs")}

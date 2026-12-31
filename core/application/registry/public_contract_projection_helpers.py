@@ -6,6 +6,8 @@ import logging
 from datetime import datetime
 from typing import Any
 
+from core.application.registry.skill_io_structures import is_own_structure_id
+
 logger = logging.getLogger(__name__)
 
 PRIMITIVE_VALUE_TYPES = {"text", "json", "list", "number", "boolean"}
@@ -206,6 +208,9 @@ def _register_public_field_source(
     normalized_key = str(field_key or "").strip()
     if not normalized_key:
         return
+    if is_own_structure_id(contract_id_hint):
+        # A structure of one skill's field; the shared field keeps its generated shape.
+        contract_id_hint = ""
     normalized_type = _normalize_value_type(value_type)
     normalized_description = str(description or "").strip()
     normalized_display_name = str(display_name or "").strip()

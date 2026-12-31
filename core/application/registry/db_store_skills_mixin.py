@@ -22,6 +22,11 @@ from core.application.registry.db_store_common import (
     normalize_builder_metadata,
     psycopg_runtime,
 )
+from core.application.registry.skill_io_structures import (
+    delete_unused_own_structures,
+    resolve_own_structures,
+    write_own_structures,
+)
 
 
 class RegistryDBStoreSkillsMixin:
@@ -34,6 +39,7 @@ class RegistryDBStoreSkillsMixin:
     _trigger_public_contract_projection_sync: Callable[[], None]
     _exists: Callable[[str, str, str], bool]
     _build_contract_schema: Callable[[list[dict]], dict]
+    get_data_contract: Callable[[str], dict | None]
 
     @staticmethod
     def _assert_skill_anchor_mutable(row: dict | None, *, author: str = "") -> None:
@@ -372,6 +378,18 @@ class RegistryDBStoreSkillsMixin:
         expected_outputs = data.get("expected_outputs")
         if expected_outputs is None:
             expected_outputs = data.get("_outputs", [])
+        expected_inputs = resolve_own_structures(
+            skill_id, "input", expected_inputs or [], self.get_data_contract
+        )
+        expected_outputs = resolve_own_structures(
+            skill_id, "output", expected_outputs or [], self.get_data_contract
+        )
+        # The history entry carries the structures, so restoring it restores them.
+        data = {
+            **data,
+            "expected_inputs": expected_inputs,
+            "expected_outputs": expected_outputs,
+        }
         input_schema = self._build_contract_schema(expected_inputs)
         output_schema = self._build_contract_schema(expected_outputs)
         has_skill_type = self._column_exists("registry_skills", "skill_type")
@@ -539,6 +557,8 @@ class RegistryDBStoreSkillsMixin:
                     ),
                     payload,
                 )
+            write_own_structures(cur, skill_id, "input", expected_inputs)
+            write_own_structures(cur, skill_id, "output", expected_outputs)
             # Sync inputs
             cur.execute("DELETE FROM registry_skill_inputs WHERE skill_id = %s", (skill_id,))
             for i, inp in enumerate(expected_inputs):
@@ -573,6 +593,7 @@ class RegistryDBStoreSkillsMixin:
                         out.get("contract_id") or None,
                     ),
                 )
+            delete_unused_own_structures(cur)
             self._log_change_cur(
                 cur,
                 "skill",
@@ -686,8 +707,10 @@ class RegistryDBStoreSkillsMixin:
         if not snapshot:
             raise KeyError(f"Skill '{skill_id}' not found")
         self._assert_skill_anchor_mutable(snapshot)
+        inputs = resolve_own_structures(skill_id, "input", inputs, self.get_data_contract)
         schema = self._build_contract_schema(inputs)
         with self._transaction() as cur:
+            write_own_structures(cur, skill_id, "input", inputs)
             cur.execute("DELETE FROM registry_skill_inputs WHERE skill_id = %s", (skill_id,))
             for i, inp in enumerate(inputs):
                 cur.execute(
@@ -704,6 +727,7 @@ class RegistryDBStoreSkillsMixin:
                         inp.get("contract_id") or None,
                     ),
                 )
+            delete_unused_own_structures(cur)
             cur.execute(
                 "UPDATE registry_skills SET input_schema = %s WHERE skill_id = %s",
                 (json.dumps(schema), skill_id),
@@ -786,8 +810,10 @@ class RegistryDBStoreSkillsMixin:
         if not snapshot:
             raise KeyError(f"Skill '{skill_id}' not found")
         self._assert_skill_anchor_mutable(snapshot)
+        outputs = resolve_own_structures(skill_id, "output", outputs, self.get_data_contract)
         schema = self._build_contract_schema(outputs)
         with self._transaction() as cur:
+            write_own_structures(cur, skill_id, "output", outputs)
             cur.execute("DELETE FROM registry_skill_outputs WHERE skill_id = %s", (skill_id,))
             for i, out in enumerate(outputs):
                 cur.execute(
@@ -804,6 +830,7 @@ class RegistryDBStoreSkillsMixin:
                         out.get("contract_id") or None,
                     ),
                 )
+            delete_unused_own_structures(cur)
             cur.execute(
                 "UPDATE registry_skills SET output_schema = %s WHERE skill_id = %s",
                 (json.dumps(schema), skill_id),

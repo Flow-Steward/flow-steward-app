@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from .skill_io_structures import own_structure_reference_problem, structure_problem
 from .workflow_contract import SECRET_FIELD_TYPES, normalize_field_type
 
 ALLOWED_CONTRACT_TYPES: set[str] = {
@@ -48,8 +49,12 @@ def validate_contract_items(
     db: Any = None,
     require_structured_contract: bool = False,
     allow_secret_input: bool = False,
+    owner_skill_id: str = "",
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """Validate/normalize structured contract rows.
+
+    With *owner_skill_id* the rows are that skill's fields being saved, so a row
+    may describe its own structure in ``schema``.
 
     Returns: (normalized_items, issues)
     """
@@ -136,6 +141,31 @@ def validate_contract_items(
             "required": bool(raw.get("required", default_required)),
         }
         contract_id = str(raw.get("contract_id") or "").strip()
+        own_schema = raw.get("schema") if owner_skill_id else None
+        if own_schema:
+            if problem := structure_problem(raw.get("type"), own_schema):
+                issues.append(
+                    _issue(
+                        code="contract.structure_invalid",
+                        message=f"Contract item '{name}': {problem}",
+                        path=f"{row_path}.schema",
+                    )
+                )
+                continue
+            # The row's own structure replaces whatever contract it named before.
+            contract_id = ""
+            normalized_item["schema"] = own_schema
+        elif owner_skill_id and (
+            problem := own_structure_reference_problem(owner_skill_id, contract_id)
+        ):
+            issues.append(
+                _issue(
+                    code="contract.structure_private",
+                    message=f"Contract item '{name}': {problem}",
+                    path=f"{row_path}.contract_id",
+                )
+            )
+            continue
         if contract_id:
             if item_type not in {"json", "list", "object", "array"}:
                 issues.append(
@@ -175,7 +205,11 @@ def validate_contract_items(
                         )
                     )
                     continue
-        elif require_structured_contract and item_type in {"json", "list", "object", "array"}:
+        elif (
+            not own_schema
+            and require_structured_contract
+            and item_type in {"json", "list", "object", "array"}
+        ):
             issues.append(
                 _issue(
                     code="contract.data_contract_required",

@@ -651,6 +651,7 @@ def _skill_stub_db(skill_id: str = "collect_findings") -> SimpleNamespace:
         get_skill_outputs=lambda _skill_id: [],
         list_fields=lambda enabled_only=False: [],
         list_data_contracts=lambda enabled_only=False: [],
+        count_skills_by_contract=dict,
         get_changelog=lambda **_kwargs: [
             {"id": 401, "created_at": "2026-04-12T10:00:00Z", "author": "system"}
         ],
@@ -3356,6 +3357,7 @@ def _catalog_write_store():
         key in (contracts if table == "registry_data_contracts" else fields)
     )
     store.get_data_contract = lambda key, **_kwargs: contracts.get(key)
+    store.count_skills_by_contract = dict
     store.get_field = lambda key: fields.get(key)
     store._log_change_cur = MagicMock()
     return store, contracts, fields
@@ -3779,7 +3781,7 @@ class TestRegistryCatalogPages:
             "assets/frontend/src/pages/registry/data-contracts/index.tsx",
         )
         assert "contracts-grid" in contract_text
-        assert "Direct edits are disabled" in contract_text
+        assert "Structures made by the platform are read-only." in contract_text
         assert "/registry/fields" in contract_text
 
     def test_registry_published_blocks_page_renders_read_only_surface(self, registry_client):

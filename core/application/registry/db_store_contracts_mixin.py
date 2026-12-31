@@ -157,6 +157,20 @@ class RegistryDBStoreContractsMixin:
             cur.execute(f"SELECT * FROM registry_data_contracts {where_sql} ORDER BY contract_id")
             return [dict(r) for r in cur.fetchall()]
 
+    def count_skills_by_contract(self) -> dict[str, int]:
+        """How many skills, Trash excluded, use each contract in their inputs or outputs."""
+        with self._cursor() as cur:
+            cur.execute(
+                """SELECT io.contract_id, COUNT(DISTINCT io.skill_id) AS skills
+                   FROM (SELECT skill_id, contract_id FROM registry_skill_inputs
+                         UNION ALL
+                         SELECT skill_id, contract_id FROM registry_skill_outputs) io
+                   JOIN registry_skills s ON s.skill_id = io.skill_id AND s.deleted_at IS NULL
+                   WHERE io.contract_id IS NOT NULL
+                   GROUP BY io.contract_id"""
+            )
+            return {str(row["contract_id"]): int(row["skills"]) for row in cur.fetchall()}
+
     def save_data_contract(
         self, data: dict, author: str = "admin", *, create_only: bool = False
     ) -> None:

@@ -1,0 +1,222 @@
+"""The structure a skill describes for one of its own JSON or list fields.
+
+A structure is written on the skill's input or output as ``schema`` (JSON
+Schema) and stored as a data contract that belongs to that one field. Its id is
+derived from the skill and the field, so two skills that both return ``result``
+never share or overwrite each other's structure. It is edited only through the
+skill, is removed with its field, and is never linked from another record.
+"""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Callable, Iterable, Mapping
+from typing import Any
+
+OWN_STRUCTURE_KIND = "skill_io"
+OWN_STRUCTURE_PREFIX = "skill_io:"
+MAX_STRUCTURE_BYTES = 64_000
+_KIND_BY_TYPE = {"json": "json", "object": "json", "list": "list", "array": "list"}
+_SCHEMA_TYPE_BY_KIND = {"json": "object", "list": "array"}
+
+
+def _text(value: Any) -> str:
+    return str(value or "").strip()
+
+
+def structure_kind(field_type: Any) -> str:
+    """``json`` or ``list`` for a field that can carry a structure, else empty."""
+    return _KIND_BY_TYPE.get(_text(field_type).lower(), "")
+
+
+def own_structure_id(skill_id: str, io_kind: str, field_name: str) -> str:
+    return f"{OWN_STRUCTURE_PREFIX}{skill_id}:{io_kind}:{field_name}"
+
+
+def is_own_structure_id(contract_id: Any) -> bool:
+    return _text(contract_id).startswith(OWN_STRUCTURE_PREFIX)
+
+
+def _belongs_to_skill(contract_id: str, skill_id: str) -> bool:
+    return any(
+        contract_id.startswith(own_structure_id(skill_id, io_kind, ""))
+        for io_kind in ("input", "output")
+    )
+
+
+def _external_reference(value: Any) -> str:
+    """The first ``$ref`` that leaves the document; validating it would fetch it."""
+    if isinstance(value, Mapping):
+        reference = value.get("$ref")
+        if isinstance(reference, str) and not reference.startswith("#"):
+            return reference
+        value = value.values()
+    elif not isinstance(value, list):
+        return ""
+    return next((found for item in value if (found := _external_reference(item))), "")
+
+
+def structure_problem(field_type: Any, schema: Any) -> str:
+    """Why *schema* cannot describe a field of this type, or an empty string."""
+    from jsonschema import Draft202012Validator
+    from jsonschema.exceptions import SchemaError
+
+    kind = structure_kind(field_type)
+    if not kind:
+        return "only JSON and list fields can have a structure"
+    if not isinstance(schema, dict):
+        return "the structure must be a JSON Schema object"
+    expected = _SCHEMA_TYPE_BY_KIND[kind]
+    if schema.get("type") != expected:
+        return f"a {kind} field needs a structure with type '{expected}'"
+    try:
+        if len(json.dumps(schema, allow_nan=False).encode()) > MAX_STRUCTURE_BYTES:
+            return "the structure is too large"
+    except (TypeError, ValueError):
+        return "the structure must contain only JSON values"
+    if reference := _external_reference(schema):
+        return f"the structure refers to '{reference}'; only references inside it are allowed"
+    try:
+        Draft202012Validator.check_schema(schema)
+    except SchemaError as exc:
+        return f"the structure is not a valid JSON Schema: {exc.message}"
+    return ""
+
+
+def own_structure_reference_problem(skill_id: str, contract_id: Any) -> str:
+    """Another skill's structure is private to it and cannot be linked by id."""
+    reference = _text(contract_id)
+    if is_own_structure_id(reference) and not _belongs_to_skill(reference, skill_id):
+        return f"'{reference}' belongs to another skill; send its structure as schema instead"
+    return ""
+
+
+def resolve_own_structures(
+    skill_id: str,
+    io_kind: str,
+    rows: Iterable[Mapping[str, Any]],
+    read_contract: Callable[[str], Mapping[str, Any] | None],
+) -> list[dict[str, Any]]:
+    """Rows ready to store: each own structure is on its row and has the row's own id.
+
+    The structure comes from ``schema``, else from the ``contract_schema`` a stored
+    or historical row carries, else from the contract the row names. The last case
+    covers a renamed field, whose row still names the structure under its old name.
+    """
+    resolved: list[dict[str, Any]] = []
+    for source in rows:
+        row = dict(source)
+        schema = row.pop("schema", None) or None
+        contract_id = _text(row.get("contract_id"))
+        if not schema and is_own_structure_id(contract_id):
+            schema = row.get("contract_schema")
+            if not schema:
+                if problem := own_structure_reference_problem(skill_id, contract_id):
+                    raise ValueError(problem)
+                stored = read_contract(contract_id) or {}
+                schema = stored.get("schema_json")
+            row["contract_id"] = None
+        if schema and structure_kind(row.get("type")):
+            row["schema"] = schema
+            row["contract_id"] = own_structure_id(skill_id, io_kind, _text(row.get("name")))
+        resolved.append(row)
+    return resolved
+
+
+def write_own_structures(
+    cur: Any, skill_id: str, io_kind: str, rows: Iterable[Mapping[str, Any]]
+) -> None:
+    """Upsert the structures of rows prepared by :func:`resolve_own_structures`."""
+    for row in rows:
+        if not row.get("schema"):
+            continue
+        name = _text(row.get("name"))
+        cur.execute(
+            """INSERT INTO registry_data_contracts
+               (contract_id, display_name, description, kind, schema_json, enabled, tags,
+                projection_mode, derived_from_kind, derived_from_ref, sync_status)
+               VALUES (%s, %s, %s, %s, %s, true, '{}', 'manual', %s, %s, 'active')
+               ON CONFLICT (contract_id) DO UPDATE SET
+                   display_name = EXCLUDED.display_name,
+                   description = EXCLUDED.description,
+                   kind = EXCLUDED.kind,
+                   schema_json = EXCLUDED.schema_json,
+                   enabled = true,
+                   deleted_at = NULL""",
+            (
+                row["contract_id"],
+                name.replace("_", " ").strip().title() or name,
+                _text(row.get("description")),
+                structure_kind(row.get("type")),
+                json.dumps(row["schema"]),
+                OWN_STRUCTURE_KIND,
+                f"{skill_id}:{io_kind}:{name}",
+            ),
+        )
+
+
+def delete_unused_own_structures(cur: Any) -> None:
+    """Remove own structures whose field, or whole skill, no longer exists."""
+    cur.execute(
+        """DELETE FROM registry_data_contracts dc
+           WHERE dc.derived_from_kind = %s
+             AND NOT EXISTS (SELECT 1 FROM registry_skill_outputs o
+                             WHERE o.contract_id = dc.contract_id)
+             AND NOT EXISTS (SELECT 1 FROM registry_skill_inputs i
+                             WHERE i.contract_id = dc.contract_id)""",
+        (OWN_STRUCTURE_KIND,),
+    )
+
+
+def keep_own_structures(
+    rows: Iterable[Mapping[str, Any]], stored: Iterable[Mapping[str, Any]]
+) -> list[dict[str, Any]]:
+    """Rows from a client that cannot send structures, with the stored ones kept.
+
+    A field keeps its structure while its name and kind stay the same.
+    """
+    own = {
+        (_text(row.get("name")), structure_kind(row.get("type"))): _text(row.get("contract_id"))
+        for row in stored
+        if is_own_structure_id(row.get("contract_id"))
+    }
+    kept: list[dict[str, Any]] = []
+    for source in rows:
+        row = dict(source)
+        contract_id = own.get((_text(row.get("name")), structure_kind(row.get("type"))))
+        if contract_id and not row.get("contract_id") and not row.get("schema"):
+            row["contract_id"] = contract_id
+        kept.append(row)
+    return kept
+
+
+def public_io_rows(rows: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """Stored rows as a client reads them: an own structure is the row's ``schema``.
+
+    What a client reads can be sent back unchanged. A linked shared contract stays
+    a ``contract_id`` with its ``contract_schema`` for display only.
+    """
+    public: list[dict[str, Any]] = []
+    for source in rows:
+        row = dict(source)
+        if is_own_structure_id(row.get("contract_id")) and row.get("contract_schema"):
+            row["schema"] = row["contract_schema"]
+        public.append(row)
+    return public
+
+
+__all__ = [
+    "MAX_STRUCTURE_BYTES",
+    "OWN_STRUCTURE_KIND",
+    "OWN_STRUCTURE_PREFIX",
+    "delete_unused_own_structures",
+    "is_own_structure_id",
+    "keep_own_structures",
+    "own_structure_id",
+    "own_structure_reference_problem",
+    "public_io_rows",
+    "resolve_own_structures",
+    "structure_kind",
+    "structure_problem",
+    "write_own_structures",
+]

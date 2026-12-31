@@ -41,6 +41,11 @@ def _prepare_openai_json_schema(schema):
         for key, value in node.items():
             if key == "required":
                 continue
+            if key == "properties" and isinstance(value, dict):
+                # A map of field names, not a schema: a field may itself be
+                # called "required", "properties" or "type".
+                out[key] = {str(name): _sanitize(field) for name, field in value.items()}
+                continue
             out[key] = _sanitize(value)
 
         node_type = str(out.get("type") or "").strip().lower()
@@ -57,11 +62,7 @@ def _prepare_openai_json_schema(schema):
             }
         props = out.get("properties")
         if node_type == "object" or isinstance(props, dict):
-            prop_map = props if isinstance(props, dict) else {}
-            normalized_props: dict[str, Any] = {}
-            for prop_name, prop_schema in prop_map.items():
-                normalized = _sanitize(prop_schema)
-                normalized_props[str(prop_name)] = normalized
+            normalized_props = props if isinstance(props, dict) else {}
             out["type"] = "object"
             out["properties"] = normalized_props
             out["additionalProperties"] = False
