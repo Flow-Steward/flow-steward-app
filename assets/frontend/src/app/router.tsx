@@ -65,11 +65,6 @@ const RegistryDatasetsDetailPage = lazyNamed(
   () => import("@/pages/registry/datasets/detail"),
   "RegistryDatasetsDetailPage",
 );
-const RegistryFieldsPage = lazyNamed(() => import("@/pages/registry/fields"), "RegistryFieldsPage");
-const RegistryFieldsDetailPage = lazyNamed(
-  () => import("@/pages/registry/fields/detail"),
-  "RegistryFieldsDetailPage",
-);
 const RegistryGuardrailsPage = lazyNamed(
   () => import("@/pages/registry/guardrails"),
   "RegistryGuardrailsPage",
@@ -84,14 +79,6 @@ const RegistryMcpDetailPage = lazyNamed(
 );
 const RegistryMcpPage = lazyNamed(() => import("@/pages/registry/mcp"), "RegistryMcpPage");
 const RegistrySecretsPage = lazyNamed(() => import("@/pages/registry/secrets"), "RegistrySecretsPage");
-const RegistryPublishedBlocksPage = lazyNamed(
-  () => import("@/pages/registry/published-blocks"),
-  "RegistryPublishedBlocksPage",
-);
-const RegistryPublishedBlocksDetailPage = lazyNamed(
-  () => import("@/pages/registry/published-blocks/detail"),
-  "RegistryPublishedBlocksDetailPage",
-);
 const RegistrySkillsPage = lazyNamed(() => import("@/pages/registry/skills"), "RegistrySkillsPage");
 const RegistrySkillsDetailPage = lazyNamed(
   () => import("@/pages/registry/skills/detail"),
@@ -345,10 +332,6 @@ function AppRoutes() {
             <Route path="workspaces/:workspaceId" element={<RequireCapability capability="administer_platform"><RegistryWorkspacesDetailPage /></RequireCapability>} />
             <Route path="data-contracts" element={<RegistryDataContractsPage />} />
             <Route path="data-contracts/:contractId" element={<RegistryDataContractsDetailPage />} />
-            <Route path="fields" element={<RegistryFieldsPage />} />
-            <Route path="fields/:fieldKey" element={<RegistryFieldsDetailPage />} />
-            <Route path="published-blocks" element={<RegistryPublishedBlocksPage />} />
-            <Route path="published-blocks/:blockKey" element={<RegistryPublishedBlocksDetailPage />} />
           </Route>
 
           <Route path="registry/workflows" element={<RequireCapability capability="read_registry"><Outlet /></RequireCapability>}>

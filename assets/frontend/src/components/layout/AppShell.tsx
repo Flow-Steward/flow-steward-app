@@ -7,6 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 import {
   Activity,
   Bot,
+  Braces,
   Database,
   FileCode2,
   FolderKanban,
@@ -345,6 +346,12 @@ export function AppShell({ children }: Readonly<PropsWithChildren>) {
             to: "/registry/skills",
             label: t("shell.nav.skills", "Skills"),
             icon: Waypoints,
+          },
+          {
+            key: "registry_structures",
+            to: "/registry/data-contracts",
+            label: t("react.registry.structures", "Structures"),
+            icon: Braces,
           },
           {
             key: "registry_workflows",

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 const REGISTRY_DETAIL = [
   "agents", "mcp", "tools", "skills", "guardrails",
-  "datasets", "workspaces", "data-contracts", "fields", "published-blocks",
+  "datasets", "workspaces", "data-contracts",
 ].map((name) => `src/pages/registry/${name}/detail/index.tsx`);
 
 describe("registry detail pages", () => {

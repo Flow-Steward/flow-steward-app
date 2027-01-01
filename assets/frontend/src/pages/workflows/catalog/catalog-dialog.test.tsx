@@ -1073,7 +1073,7 @@ test("a missing extension is one card by its name, not also a raw dependency row
   fireEvent.click(screen.getByRole("button", { name: "Use template" }));
   // Named as the template's setup requirement names it.
   await waitFor(() => expect(screen.getByText("gmail extension")).toBeInTheDocument());
-  expect(screen.queryByText("requires_extension_install")).not.toBeInTheDocument();
+  expect(screen.queryByText("Extension not installed")).not.toBeInTheDocument();
   expect(screen.queryByText(/5b1f0c9e-install/)).not.toBeInTheDocument();
   expect(screen.getByText("Resolve 1 item above.")).toBeInTheDocument();
 });
@@ -1285,7 +1285,7 @@ test("editing a child rename invalidates an in-flight check and keeps the row af
   });
   await waitFor(() => expect(screen.getByRole("button", { name: "Create 2 drafts" })).toBeEnabled());
   expect(screen.getByLabelText("New workflow id for fetch_messages")).toHaveValue("fetch_messages_3");
-  expect(screen.getByText("resolved")).toBeInTheDocument();
+  expect(screen.getByText("Resolved")).toBeInTheDocument();
   expect(screen.queryByText("Original conflict: choose a different ID.")).not.toBeInTheDocument();
 });
 
@@ -1324,12 +1324,12 @@ test("a child rename stays visible after the server accepts it", async () => {
   });
   await waitFor(() => expect(screen.getByText(/Creates fetch_messages as fetch_messages_2/)).toBeInTheDocument());
   await waitFor(() => expect(screen.getByRole("button", { name: "Create 2 drafts" })).toBeEnabled());
-  expect(screen.getByText("resolved")).toBeInTheDocument();
+  expect(screen.getByText("Resolved")).toBeInTheDocument();
   expect(screen.getByText("Resolved after check.")).toBeInTheDocument();
   expect(screen.queryByText("Original conflict: choose a different ID.")).not.toBeInTheDocument();
   fireEvent.change(screen.getByLabelText("New workflow id for fetch_messages"), { target: { value: "fetch_messages_3" } });
   expect(screen.getByRole("button", { name: "Create 2 drafts" })).toBeDisabled();
-  expect(screen.getByText("conflict")).toBeInTheDocument();
+  expect(screen.getByText("Conflict")).toBeInTheDocument();
   expect(screen.getByText("Original conflict: choose a different ID.")).toBeInTheDocument();
 });
 

@@ -203,7 +203,13 @@ def skill_update(skill_id: str, changes: dict[str, Any]) -> McpToolResult:
 
 @mcp.tool()
 def skill_inputs_set(skill_id: str, inputs: list[dict[str, Any]]) -> McpToolResult:
-    """Replace the skill's whole expected input list (items: name, type, description, required).
+    """Replace the skill's whole expected input list.
+
+    Items: name, type, description, required, and for a json or list input an
+    optional ``schema`` with its structure (JSON Schema). A received value that does
+    not fit it stops the step before the model runs; a linked ``contract_id`` only
+    documents the input. An item sent without its ``schema`` or ``contract_id`` loses
+    the structure it had.
 
     Invalid items are refused with their issues and nothing changes. Agents using
     the skill pick the new contract up. Returns the saved list.
@@ -213,7 +219,13 @@ def skill_inputs_set(skill_id: str, inputs: list[dict[str, Any]]) -> McpToolResu
 
 @mcp.tool()
 def skill_outputs_set(skill_id: str, outputs: list[dict[str, Any]]) -> McpToolResult:
-    """Replace the skill's whole expected output list (items: name, type, description, required).
+    """Replace the skill's whole expected output list.
+
+    Items: name, type, description, required, and for a json or list output
+    ``schema``, the JSON Schema of the value. The model is asked for exactly that
+    structure and its answer is checked against it, so use it instead of describing
+    a JSON format in the instructions and returning it in a text output. An item
+    sent without its ``schema`` or ``contract_id`` loses the structure it had.
 
     Invalid items are refused with their issues and nothing changes. Agents using
     the skill pick the new contract up. Returns the saved list.

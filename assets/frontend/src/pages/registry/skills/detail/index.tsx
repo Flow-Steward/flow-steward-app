@@ -34,12 +34,11 @@ import { SaveErrorAlert, SaveStatusBadge } from "@/pages/registry/shared/save-fe
 import {
   ContractEditorCard,
   type ContractDraftItem,
-  type DataContractOption,
   emptyContractDraftItem,
-  isStructuredContractValueType,
-  normalizeCatalogFieldOptions,
   normalizeContractDraftItems,
+  normalizeDataContractOptions,
 } from "./contract-editor";
+import { contractItemsPayload, itemsWithoutStructure, structuresProblem } from "./contract-items";
 import { firstStringFromUnknownValue, isTruthy } from "@/lib/utils/unknown-values";
 import { ignoreAsyncResult } from "@/lib/utils/async";
 
@@ -72,21 +71,6 @@ type SkillDraft = {
   safeForAutoUse: boolean;
   useCases: string;
 };
-
-function normalizeDataContractOptions(rows: Array<Record<string, unknown>>): DataContractOption[] {
-  return rows
-    .map((row) => {
-      const id = firstStringFromUnknownValue([row.contract_id, row.id, ""]).trim();
-      if (!id) {
-        return null;
-      }
-      return {
-        id,
-        label: firstStringFromUnknownValue([row.display_name, id]).trim() || id,
-      };
-    })
-    .filter(isTruthy);
-}
 
 export function RegistrySkillsDetailPage() {
   const { t } = useI18n();
@@ -178,11 +162,6 @@ export function RegistrySkillsDetailPage() {
     enabled: Boolean(skillId),
     retry: false,
   });
-  const fieldCatalogQuery = useQuery({
-    queryKey: ["/api/fields", "catalog"] as const,
-    queryFn: () => fetchRegistryList("/api/fields"),
-    retry: false,
-  });
   const dataContractsQuery = useQuery({
     queryKey: ["/api/data-contracts", "catalog"] as const,
     queryFn: () => fetchRegistryList("/api/data-contracts"),
@@ -265,10 +244,6 @@ export function RegistrySkillsDetailPage() {
   );
   const [draft, setDraft] = useKeyedState<SkillDraft>(draftStateKey, draftSeed);
 
-  const fieldOptions = useMemo(
-    () => normalizeCatalogFieldOptions(fieldCatalogQuery.data || []),
-    [fieldCatalogQuery.data],
-  );
   const dataContractOptions = useMemo(
     () => normalizeDataContractOptions(dataContractsQuery.data || []),
     [dataContractsQuery.data],
@@ -283,21 +258,17 @@ export function RegistrySkillsDetailPage() {
     }
 
     const drafts = kind === "inputs" ? inputDrafts : outputDrafts;
-    const filtered = drafts
-      .map((item) => ({
-        contract_id: isStructuredContractValueType(item.type) ? item.contract_id.trim() : "",
-        description: item.description.trim(),
-        name: item.name.trim(),
-        required: item.required,
-        type: item.type.trim() || "text",
-      }))
-      .filter((item) => Boolean(item.name));
+    const problem = structuresProblem(drafts, t);
+    if (problem) {
+      setContractStatus(problem);
+      return;
+    }
 
     setContractStatus("");
 
     try {
       await fetchJson<unknown>(`/api/skills/${encodeURIComponent(skillId)}/${kind}`, {
-        body: JSON.stringify(filtered),
+        body: JSON.stringify(contractItemsPayload(drafts)),
         method: "PUT",
       });
       await Promise.all([
@@ -305,7 +276,11 @@ export function RegistrySkillsDetailPage() {
         historyQuery.refetch(),
         contractQuery.refetch(),
       ]);
-      setContractStatus("Saved.");
+      const unset = itemsWithoutStructure(drafts);
+      // The card colours a status by its first word, so "Saved." stays literal.
+      setContractStatus(unset
+        ? `Saved. ${t("react.registry.structure_unset", "Fields still without a structure: {count}.", { count: unset })}`
+        : "Saved.");
     } catch (error) {
       const message = error instanceof Error ? error.message : kind === "inputs"
         ? t("react.registry.display_failed_save_inputs", "Failed to save inputs.")
@@ -513,9 +488,9 @@ export function RegistrySkillsDetailPage() {
     <>
       <ContractEditorCard
         addLabel={t("react.registry.display_add_input", "+ Add Input")}
+        structureOf="input"
         contractOptions={dataContractOptions}
         emptyMessage={t("react.registry.no_expected_inputs_defined_yet", "No expected inputs defined yet.")}
-        fieldOptions={fieldOptions}
         items={inputDrafts}
         onAdd={() => {
           setInputDrafts((current) => [...current, emptyContractDraftItem(false)]);
@@ -543,9 +518,9 @@ export function RegistrySkillsDetailPage() {
       />
       <ContractEditorCard
         addLabel={t("react.registry.display_add_output", "+ Add Output")}
+        structureOf="output"
         contractOptions={dataContractOptions}
         emptyMessage={t("react.registry.no_expected_outputs_defined_yet", "No expected outputs defined yet.")}
-        fieldOptions={fieldOptions}
         items={outputDrafts}
         onAdd={() => {
           setOutputDrafts((current) => [...current, emptyContractDraftItem(true)]);

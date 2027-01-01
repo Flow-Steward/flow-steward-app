@@ -500,7 +500,8 @@ def _start_provider_event_dispatch_sweep_loop(
 
     The sweep starts the workflows of provider-event dispatch records that no
     attempt finished: a crash between the poll and the job, a worker restart,
-    or a poll that never comes again.
+    or a poll that never comes again. It also delivers the notification
+    dispatches an operator redrove.
     """
     if sweep is None:
         return None

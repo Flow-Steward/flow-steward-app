@@ -69,8 +69,6 @@ export type GlobalSearchCategory =
   | "extensions"
   | "guardrails"
   | "data_contracts"
-  | "fields"
-  | "published_blocks"
   | "datasets"
   | "saved_queries"
   | "data_connections"
@@ -174,9 +172,7 @@ function getGlobalSearchCategoryOptions(t: I18nContextValue["t"] = fallbackConte
   { value: "projects", label: t("monitoring.stat.projects.label", "Projects") },
   { value: "extensions", label: t("settings.extensions.title", "Extensions") },
   { value: "guardrails", label: t("registry.guardrails.title", "Guardrails") },
-  { value: "data_contracts", label: t("react.shared.data_contracts", "Data contracts") },
-  { value: "fields", label: t("react.shared.fields", "Fields") },
-  { value: "published_blocks", label: t("react.shared.published_blocks", "Published blocks") },
+  { value: "data_contracts", label: t("react.shared.data_contracts", "Structures") },
   { value: "datasets", label: t("react.shared.datasets", "Datasets") },
   { value: "saved_queries", label: t("react.shared.saved_queries", "Saved queries") },
   { value: "data_connections", label: t("react.shared.data_connections", "Data connections") },
@@ -203,9 +199,7 @@ function getGlobalSearchGroupLabels(t: I18nContextValue["t"] = fallbackContext.t
   projects: t("monitoring.stat.projects.label", "Projects"),
   extensions: t("settings.extensions.title", "Extensions"),
   guardrails: t("registry.guardrails.title", "Guardrails"),
-  data_contracts: t("react.shared.data_contracts", "Data contracts"),
-  fields: t("react.shared.fields", "Fields"),
-  published_blocks: t("react.shared.published_blocks", "Published blocks"),
+  data_contracts: t("react.shared.data_contracts", "Structures"),
   datasets: t("react.shared.datasets", "Datasets"),
   saved_queries: t("react.shared.saved_queries", "Saved queries"),
   data_connections: t("react.shared.data_connections", "Data connections"),
@@ -231,8 +225,6 @@ export function isGlobalSearchCategory(value: unknown): value is GlobalSearchCat
     value === "extensions" ||
     value === "guardrails" ||
     value === "data_contracts" ||
-    value === "fields" ||
-    value === "published_blocks" ||
     value === "datasets" ||
     value === "saved_queries" ||
     value === "data_connections" ||

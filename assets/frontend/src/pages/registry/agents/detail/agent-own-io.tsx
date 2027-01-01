@@ -6,13 +6,11 @@ import { useI18n } from "@/lib/i18n/useI18n";
 import { useKeyedState } from "@/lib/react/useKeyedState";
 import { ignoreAsyncResult } from "@/lib/utils/async";
 import { firstStringFromUnknownValue } from "@/lib/utils/unknown-values";
-import { fetchRegistryList } from "@/pages/registry/shared/api";
 import { normalizeRecordList } from "@/pages/registry/shared/detail-helpers";
 import {
   ContractEditorCard,
   type ContractDraftItem,
   emptyContractDraftItem,
-  normalizeCatalogFieldOptions,
   normalizeContractDraftItems,
 } from "@/pages/registry/skills/detail/contract-editor";
 
@@ -61,15 +59,6 @@ export function AgentOwnIoPanel({
     enabled: Boolean(agentId),
     retry: false,
   });
-  const fieldCatalogQuery = useQuery({
-    queryKey: ["/api/fields", "catalog"] as const,
-    queryFn: () => fetchRegistryList("/api/fields"),
-    retry: false,
-  });
-  const fieldOptions = useMemo(
-    () => normalizeCatalogFieldOptions(fieldCatalogQuery.data || []),
-    [fieldCatalogQuery.data],
-  );
   const inputSeed = useMemo(
     () => normalizeContractDraftItems(ownInputsQuery.data || [], false),
     [ownInputsQuery.data],
@@ -131,7 +120,6 @@ export function AgentOwnIoPanel({
         emptyMessage={isInputs
           ? t("react.registry.agent_no_own_inputs", "This agent has no own inputs.")
           : t("react.registry.agent_no_own_outputs", "This agent has no own outputs.")}
-        fieldOptions={fieldOptions}
         items={isInputs ? inputDrafts : outputDrafts}
         onAdd={() => {
           setDrafts((current) => [...current, emptyContractDraftItem(!isInputs)]);
@@ -149,7 +137,6 @@ export function AgentOwnIoPanel({
         saveLabel={isInputs ? t("react.registry.display_save_inputs", "Save Inputs") : t("react.registry.display_save_outputs", "Save Outputs")}
         saveStatus={status[kind]}
         saving={savingKind === kind || query.isFetching}
-        showDataContract={false}
         title={isInputs
           ? t("react.registry.agent_own_inputs", "Own Inputs")
           : t("react.registry.agent_own_outputs", "Own Outputs")}

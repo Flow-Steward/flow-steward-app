@@ -25,6 +25,178 @@ from core.infrastructure.config.platform_identity import DEFAULT_ACCOUNT_ID
 logger = logging.getLogger(__name__)
 
 
+def deliver_through_route(
+    bl,
+    *,
+    event: dict[str, Any],
+    route: dict[str, Any],
+    dispatch: dict[str, Any] | None,
+    project_id: str,
+    test_mode: bool,
+) -> dict[str, Any]:
+    """Deliver *event* through one route, log it and settle its *dispatch*.
+
+    The first delivery and an operator's redrive share this path, and with it the
+    external-effect claim that keeps one event and route from being sent twice.
+    """
+    normalized_project_id = project_id
+    normalized_event_id = _as_str(event.get("event_id")) or None
+    normalized_event_type = _as_str(event.get("event_type"))
+    normalized_severity = _normalize_severity(event.get("severity"))
+    normalized_workflow_id = _as_str(event.get("workflow_id")) or None
+    normalized_job_id = _as_str(event.get("job_id")) or None
+    provider_key = _as_str(route.get("provider_key"))
+    implementation_kind = _as_str(route.get("implementation_kind")).lower() or "builtin"
+    status = "failed"
+    error_text = ""
+    provider_message_id = ""
+    response_payload: dict[str, Any] = {}
+    external_effect_id: str | None = None
+    retryable = True
+
+    try:
+        result = _deliver_via_provider_runtime(
+            bl=bl,
+            provider=route,
+            event=event,
+            route=route,
+            project_id=normalized_project_id,
+            implementation_kind=implementation_kind,
+            test_mode=test_mode,
+        )
+        status = _as_str(result.get("status")).lower() or "failed"
+        error_text = _as_str(result.get("error_text"))
+        provider_message_id = _as_str(result.get("provider_message_id"))
+        response_payload = _as_dict(result.get("response"))
+        external_effect_id = _as_str(result.get("external_effect_id")) or None
+        retryable = result.get("retryable") is not False
+    except Exception as exc:
+        status = "failed"
+        error_text = str(exc)
+        response_payload = {}
+        external_effect_id = None
+
+    # A flagged event's text is kept only as placeholders (payload_sensitive).
+    error_text = sensitive_payload.scrub(error_text, event)
+    response_payload = sensitive_payload.scrub(response_payload, event)
+    logged_event = sensitive_payload.redact_event(event)
+    logged_route_config = _as_dict(
+        sensitive_payload.redact_route(
+            {"route_config": _as_dict(route.get("route_config"))}, event
+        ).get("route_config")
+    )
+    saved = None
+    persisted_route_id = _uuid_text_or_none(route.get("route_id"))
+    if hasattr(bl, "log_notification_delivery"):
+        try:
+            saved = bl.log_notification_delivery(
+                route_id=persisted_route_id,
+                project_id=normalized_project_id,
+                workflow_id=normalized_workflow_id,
+                job_id=normalized_job_id,
+                provider_key=provider_key or None,
+                event_type=normalized_event_type,
+                severity=normalized_severity,
+                status=status
+                if status in {"pending", "delivered", "failed", "skipped"}
+                else "failed",
+                request={
+                    "event": logged_event,
+                    "route": {
+                        "route_key": _as_str(route.get("route_key")),
+                        "event_type": _as_str(route.get("event_type")),
+                        "severity": _as_str(route.get("severity")),
+                        "provider_key": provider_key,
+                        "route_config": logged_route_config,
+                    },
+                },
+                response=response_payload,
+                provider_message_id=provider_message_id or None,
+                error_text=error_text or None,
+                external_effect_id=external_effect_id,
+            )
+        except Exception as exc:
+            logger.warning("deliver_through_route: delivery logging failed: %s", exc)
+
+    if isinstance(saved, dict):
+        delivery_row = dict(saved)
+    else:
+        delivery_row = {
+            "route_id": persisted_route_id,
+            "project_id": normalized_project_id,
+            "workflow_id": normalized_workflow_id,
+            "job_id": normalized_job_id,
+            "provider_key": provider_key,
+            "event_type": normalized_event_type,
+            "severity": normalized_severity,
+            "status": status,
+            "provider_message_id": provider_message_id or None,
+            "error_text": error_text or None,
+            "external_effect_id": external_effect_id,
+            "request": {
+                "event": logged_event,
+                "route": {**_as_dict(route), "route_config": logged_route_config},
+            },
+            "response": response_payload,
+        }
+
+    if isinstance(dispatch, dict):
+        dispatch_id = _as_str(dispatch.get("dispatch_id")) or None
+        if dispatch_id:
+            dispatch_status, reason_code, reason_detail = _dispatch_status_from_delivery(
+                status, error_text
+            )
+            if dispatch_status == "failed" and not retryable:
+                # Core refused the route itself; a retry cannot change that.
+                dispatch_status = "dead_lettered"
+                reason_code = _as_str(error_text).split(":", 1)[0] or reason_code
+            if hasattr(bl, "record_event_delivery_attempt"):
+                attempt_kwargs: dict[str, Any] = {}
+                if reason_code:
+                    attempt_kwargs["dispatch_reason_code"] = reason_code
+                    attempt_kwargs["dispatch_reason_detail"] = reason_detail
+                if dispatch_status == "succeeded":
+                    attempt_status = "succeeded"
+                elif dispatch_status == "skipped":
+                    attempt_status = "skipped"
+                elif dispatch_status == "dead_lettered":
+                    attempt_status = "dead_lettered"
+                else:
+                    attempt_status = "failed"
+                try:
+                    bl.record_event_delivery_attempt(
+                        event_id=str(normalized_event_id),
+                        dispatch_id=dispatch_id,
+                        status=attempt_status,
+                        handler="notification_runtime",
+                        request=delivery_row.get("request")
+                        if isinstance(delivery_row, dict)
+                        else {},
+                        response=_as_dict(response_payload),
+                        error_text=_as_str(error_text) or None,
+                        external_effect_id=external_effect_id,
+                        **attempt_kwargs,
+                    )
+                except Exception as exc:
+                    logger.warning("deliver_through_route: attempt tracking failed: %s", exc)
+            elif hasattr(bl, "update_event_dispatch_status"):
+                update_kwargs: dict[str, Any] = {}
+                if reason_code:
+                    update_kwargs["reason_code"] = reason_code
+                    update_kwargs["reason_detail"] = reason_detail
+                try:
+                    bl.update_event_dispatch_status(
+                        dispatch_id, status=dispatch_status, **update_kwargs
+                    )
+                except Exception as exc:
+                    logger.warning(
+                        "deliver_through_route: dispatch status update failed: %s",
+                        exc,
+                    )
+            delivery_row["dispatch_id"] = dispatch_id
+    return delivery_row
+
+
 def dispatch_project_notification_event(
     bl,
     *,
@@ -265,157 +437,14 @@ def dispatch_project_notification_event(
                 )
                 dispatch = None
 
-        provider_key = _as_str(route.get("provider_key"))
-        implementation_kind = _as_str(route.get("implementation_kind")).lower() or "builtin"
-        status = "failed"
-        error_text = ""
-        provider_message_id = ""
-        response_payload: dict[str, Any] = {}
-        external_effect_id: str | None = None
-        retryable = True
-
-        try:
-            result = _deliver_via_provider_runtime(
-                bl=bl,
-                provider=route,
+        deliveries.append(
+            deliver_through_route(
+                bl,
                 event=event,
                 route=route,
+                dispatch=dispatch,
                 project_id=normalized_project_id,
-                implementation_kind=implementation_kind,
                 test_mode=test_mode_dispatch,
             )
-            status = _as_str(result.get("status")).lower() or "failed"
-            error_text = _as_str(result.get("error_text"))
-            provider_message_id = _as_str(result.get("provider_message_id"))
-            response_payload = _as_dict(result.get("response"))
-            external_effect_id = _as_str(result.get("external_effect_id")) or None
-            retryable = result.get("retryable") is not False
-        except Exception as exc:
-            status = "failed"
-            error_text = str(exc)
-            response_payload = {}
-            external_effect_id = None
-
-        # A flagged event's text is kept only as placeholders (payload_sensitive).
-        error_text = sensitive_payload.scrub(error_text, event)
-        response_payload = sensitive_payload.scrub(response_payload, event)
-        logged_event = sensitive_payload.redact_event(event)
-        logged_route_config = _as_dict(
-            sensitive_payload.redact_route(
-                {"route_config": _as_dict(route.get("route_config"))}, event
-            ).get("route_config")
         )
-        saved = None
-        persisted_route_id = _uuid_text_or_none(route.get("route_id"))
-        if hasattr(bl, "log_notification_delivery"):
-            try:
-                saved = bl.log_notification_delivery(
-                    route_id=persisted_route_id,
-                    project_id=normalized_project_id,
-                    workflow_id=normalized_workflow_id,
-                    job_id=normalized_job_id,
-                    provider_key=provider_key or None,
-                    event_type=normalized_event_type,
-                    severity=normalized_severity,
-                    status=status
-                    if status in {"pending", "delivered", "failed", "skipped"}
-                    else "failed",
-                    request={
-                        "event": logged_event,
-                        "route": {
-                            "route_key": _as_str(route.get("route_key")),
-                            "event_type": _as_str(route.get("event_type")),
-                            "severity": _as_str(route.get("severity")),
-                            "provider_key": provider_key,
-                            "route_config": logged_route_config,
-                        },
-                    },
-                    response=response_payload,
-                    provider_message_id=provider_message_id or None,
-                    error_text=error_text or None,
-                    external_effect_id=external_effect_id,
-                )
-            except Exception as exc:
-                logger.warning(
-                    "dispatch_project_notification_event: delivery logging failed: %s", exc
-                )
-
-        if isinstance(saved, dict):
-            delivery_row = dict(saved)
-        else:
-            delivery_row = {
-                "route_id": persisted_route_id,
-                "project_id": normalized_project_id,
-                "workflow_id": normalized_workflow_id,
-                "job_id": normalized_job_id,
-                "provider_key": provider_key,
-                "event_type": normalized_event_type,
-                "severity": normalized_severity,
-                "status": status,
-                "provider_message_id": provider_message_id or None,
-                "error_text": error_text or None,
-                "external_effect_id": external_effect_id,
-                "request": {
-                    "event": logged_event,
-                    "route": {**_as_dict(route), "route_config": logged_route_config},
-                },
-                "response": response_payload,
-            }
-
-        if isinstance(dispatch, dict):
-            dispatch_id = _as_str(dispatch.get("dispatch_id")) or None
-            if dispatch_id:
-                dispatch_status, reason_code = _dispatch_status_from_delivery(status, error_text)
-                if dispatch_status == "failed" and not retryable:
-                    # Core refused the route itself; a retry cannot change that.
-                    dispatch_status = "dead_lettered"
-                    reason_code = _as_str(error_text).split(":", 1)[0] or reason_code
-                if hasattr(bl, "record_event_delivery_attempt"):
-                    attempt_kwargs: dict[str, Any] = {}
-                    if reason_code:
-                        attempt_kwargs["dispatch_reason_code"] = reason_code
-                        attempt_kwargs["dispatch_reason_detail"] = _as_str(error_text) or None
-                    if dispatch_status == "succeeded":
-                        attempt_status = "succeeded"
-                    elif dispatch_status == "skipped":
-                        attempt_status = "skipped"
-                    elif dispatch_status == "dead_lettered":
-                        attempt_status = "dead_lettered"
-                    else:
-                        attempt_status = "failed"
-                    try:
-                        bl.record_event_delivery_attempt(
-                            event_id=str(normalized_event_id),
-                            dispatch_id=dispatch_id,
-                            status=attempt_status,
-                            handler="notification_runtime",
-                            request=delivery_row.get("request")
-                            if isinstance(delivery_row, dict)
-                            else {},
-                            response=_as_dict(response_payload),
-                            error_text=_as_str(error_text) or None,
-                            external_effect_id=external_effect_id,
-                            **attempt_kwargs,
-                        )
-                    except Exception as exc:
-                        logger.warning(
-                            "dispatch_project_notification_event: attempt tracking failed: %s", exc
-                        )
-                elif hasattr(bl, "update_event_dispatch_status"):
-                    update_kwargs: dict[str, Any] = {}
-                    if reason_code:
-                        update_kwargs["reason_code"] = reason_code
-                        update_kwargs["reason_detail"] = _as_str(error_text) or None
-                    try:
-                        bl.update_event_dispatch_status(
-                            dispatch_id, status=dispatch_status, **update_kwargs
-                        )
-                    except Exception as exc:
-                        logger.warning(
-                            "dispatch_project_notification_event: dispatch status update failed: %s",
-                            exc,
-                        )
-                delivery_row["dispatch_id"] = dispatch_id
-
-        deliveries.append(delivery_row)
     return deliveries

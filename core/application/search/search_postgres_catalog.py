@@ -156,62 +156,26 @@ def _catalog_query(
             "/registry/guardrails",
         )
 
-    if group in {"data_contracts", "fields"}:
-        if group == "data_contracts":
-            table, id_column, timestamp_column, route = (
-                "registry_data_contracts",
-                "contract_id",
-                "last_synced_at",
-                "/registry/data-contracts",
-            )
-        else:
-            table, id_column, timestamp_column, route = (
-                "registry_fields",
-                "field_key",
-                "updated_at",
-                "/registry/fields",
-            )
-        sql = f"""
-            SELECT CAST(r.{id_column} AS TEXT) AS entity_id,
-                   r.display_name AS title,
-                   COALESCE(r.description, '') AS description,
-                   r.{timestamp_column} AS search_timestamp,
-                   NULL::text AS project_id
-              FROM {table} r
-             WHERE r.enabled = true
-               AND r.sync_status = 'active'
-               AND (CAST(r.{id_column} AS TEXT) ILIKE %s ESCAPE '\\'
-                    OR r.display_name ILIKE %s ESCAPE '\\'
-                    OR COALESCE(r.description, '') ILIKE %s ESCAPE '\\')
-        """  # nosec B608 -- identifiers come from the fixed group map above.
-        if group == "data_contracts":
-            sql = sql.replace(
-                "WHERE r.enabled = true", "WHERE r.enabled = true AND r.deleted_at IS NULL"
-            )
-        return sql, [contains, contains, contains], route
-
-    if group == "published_blocks":
+    if group == "data_contracts":
+        # A structure inside a skill opens with its skill; a generated shape says nothing.
         return (
             """
-            SELECT b.block_key AS entity_id,
-                   b.display_name AS title,
-                   COALESCE(b.description, '') AS description,
-                   b.updated_at AS search_timestamp,
+            SELECT r.contract_id AS entity_id,
+                   r.display_name AS title,
+                   COALESCE(r.description, '') AS description,
+                   r.last_synced_at AS search_timestamp,
                    NULL::text AS project_id
-              FROM registry_published_block_contracts b
-             WHERE b.enabled = true
-               AND b.sync_status = 'active'
-               AND b.visible_in_catalog = true
-               AND b.availability_status = 'available'
-               AND b.new_runs_blocked = false
-               AND (CAST(b.account_id AS TEXT) = %s OR
-                    (b.account_id IS NULL AND b.scope_kind = 'system'))
-               AND (b.block_key ILIKE %s ESCAPE '\\'
-                    OR b.display_name ILIKE %s ESCAPE '\\'
-                    OR COALESCE(b.description, '') ILIKE %s ESCAPE '\\')
+              FROM registry_data_contracts r
+             WHERE r.enabled = true
+               AND r.deleted_at IS NULL
+               AND r.sync_status = 'active'
+               AND COALESCE(r.derived_from_kind, '') NOT IN ('skill_io', 'field_shape')
+               AND (r.contract_id ILIKE %s ESCAPE '\\'
+                    OR r.display_name ILIKE %s ESCAPE '\\'
+                    OR COALESCE(r.description, '') ILIKE %s ESCAPE '\\')
             """,
-            [account_id, contains, contains, contains],
-            "/registry/published-blocks",
+            [contains, contains, contains],
+            "/registry/data-contracts",
         )
 
     if group == "saved_queries":

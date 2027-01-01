@@ -651,6 +651,7 @@ def _skill_stub_db(skill_id: str = "collect_findings") -> SimpleNamespace:
         get_skill_outputs=lambda _skill_id: [],
         list_fields=lambda enabled_only=False: [],
         list_data_contracts=lambda enabled_only=False: [],
+        list_contract_uses=dict,
         get_changelog=lambda **_kwargs: [
             {"id": 401, "created_at": "2026-04-12T10:00:00Z", "author": "system"}
         ],
@@ -3356,6 +3357,7 @@ def _catalog_write_store():
         key in (contracts if table == "registry_data_contracts" else fields)
     )
     store.get_data_contract = lambda key, **_kwargs: contracts.get(key)
+    store.list_contract_uses = dict
     store.get_field = lambda key: fields.get(key)
     store._log_change_cur = MagicMock()
     return store, contracts, fields
@@ -3567,6 +3569,27 @@ class TestDataContractCRUD:
         assert resp.json()["contract_id"] == "outline_doc.v1"
         mock_db.save_data_contract.assert_called_once()
 
+    @pytest.mark.parametrize("used", [True, False])
+    def test_a_structure_in_use_is_not_deleted(self, registry_client, used):
+        import core.entrypoints.admin.data_contracts as routes
+
+        use = {
+            "entity_type": "skill",
+            "entity_id": "order_check",
+            "display_name": "Order check",
+            "direction": "input",
+            "field": "customer",
+        }
+        db = MagicMock()
+        db.list_contract_uses.return_value = {"contact": [use]} if used else {}
+        with patch.object(routes, "_get_db", return_value=db):
+            response = registry_client.delete("/api/data-contracts/contact")
+
+        assert response.status_code == (409 if used else 200)
+        assert db.delete_data_contract.called is not used
+        if used:
+            assert "Order check" in response.text
+
 
 class TestFieldCatalogCRUD:
     """Test /api/fields/* endpoints."""
@@ -3751,16 +3774,6 @@ class TestFieldCatalogCRUD:
         assert resp.json()["field_key"] == "requirements.doc"
         mock_db.save_field.assert_called_once()
 
-    def test_registry_fields_page_renders_user_facing_catalog_surface(self, registry_client):
-        resp = registry_client.get("/registry/fields")
-
-        contract_text = _page_contract_text(
-            resp, "assets/frontend/src/pages/registry/fields/index.tsx"
-        )
-        assert "fields-grid" in contract_text
-        assert "Direct edits are disabled" in contract_text
-        assert "/registry/data-contracts" in contract_text
-
 
 class TestRegistryCatalogPages:
     def test_registry_skills_page_includes_section_nav(self, registry_client):
@@ -3771,7 +3784,7 @@ class TestRegistryCatalogPages:
         )
         assert "Skills catalog" in contract_text
 
-    def test_registry_data_contracts_page_renders_read_only_surface(self, registry_client):
+    def test_registry_structures_page_explains_what_it_lists(self, registry_client):
         resp = registry_client.get("/registry/data-contracts")
 
         contract_text = _page_contract_text(
@@ -3779,27 +3792,15 @@ class TestRegistryCatalogPages:
             "assets/frontend/src/pages/registry/data-contracts/index.tsx",
         )
         assert "contracts-grid" in contract_text
-        assert "Direct edits are disabled" in contract_text
-        assert "/registry/fields" in contract_text
+        assert "belongs to that skill and stays there" in contract_text
 
-    def test_registry_published_blocks_page_renders_read_only_surface(self, registry_client):
-        resp = registry_client.get("/registry/published-blocks")
-
-        contract_text = _page_contract_text(
-            resp,
-            "assets/frontend/src/pages/registry/published-blocks/index.tsx",
-        )
-        assert "published-blocks-grid" in contract_text
-        assert "Direct edits are disabled" in contract_text
-        assert "/registry/fields" in contract_text
-
-    def test_registry_index_includes_technical_catalog_links(self, registry_client):
+    def test_registry_offers_structures_but_no_technical_lists(self, registry_client):
         resp = registry_client.get("/registry")
 
         contract_text = _page_contract_text(resp, "assets/frontend/src/app/router.tsx")
-        assert 'path="fields"' in contract_text
         assert 'path="data-contracts"' in contract_text
-        assert 'path="published-blocks"' in contract_text
+        assert 'path="fields"' not in contract_text
+        assert 'path="published-blocks"' not in contract_text
 
 
 class TestPublishedBlockCRUD:

@@ -5,18 +5,13 @@ export function RegistryDataContractsPage() {
   const { t } = useI18n();
   return (
     <RegistryCatalogSurface
-      description={t("react.registry.data_contracts_are_now_managed_from_react_while_preserving_current_backend_validation", "Data contracts are now managed from React while preserving current backend validation.")}
+      createLabel={t("react.registry.structure", "Structure")}
+      description={t("react.registry.structures_list_help", "A structure says which fields a JSON or list value must have. Here are the shared ones, which several skills can use. A structure described inside a skill belongs to that skill and stays there.")}
       endpoint="/api/data-contracts"
       idKey="contract_id"
       listQueryKey={["registry", "data-contracts"]}
       listGridId="contracts-grid"
-      readOnlyNotice={t("react.registry.data_contracts_are_generated_and_synchronized_from_registry_definitions_direct_edits_are_disabled_so_workflow_", "Data contracts are generated and synchronized from registry definitions. Direct edits are disabled so workflow and runtime schemas stay consistent.")}
-      readOnly
-      secondaryLinks={[
-        { label: t("react.registry.view_field_catalog", "View Field Catalog"), to: "/registry/fields" },
-        { label: t("react.registry.view_published_blocks", "View Published Blocks"), to: "/registry/published-blocks" },
-      ]}
-      title={t("react.registry.data_contracts", "Data contracts")}
+      title={t("react.registry.structures", "Structures")}
     />
   );
 }

@@ -1112,26 +1112,10 @@ class TestNightfireFullCrud:
         finally:
             _best_effort_cleanup_delete(f"{base_url}/api/skills/{quote(skill_id)}")
 
-    def test_field_catalog_is_read_only(self, page, server_reachable, base_url):
-        _goto_ok(page, f"{base_url}/registry/fields")
-        page.locator("#fields-grid").wait_for(state="visible", timeout=10_000)
-        assert page.locator("[data-testid='registry-read-only-notice']").is_visible()
-        assert page.get_by_role("button", name="+ New Field").count() == 0
-        assert page.locator("#field-key").count() == 0
-
-    def test_data_contracts_are_read_only(self, page, server_reachable, base_url):
+    def test_structure_can_be_created_from_an_example(self, page, server_reachable, base_url):
         _goto_ok(page, f"{base_url}/registry/data-contracts")
-        page.locator("#contracts-grid").wait_for(state="visible", timeout=10_000)
-        assert page.locator("[data-testid='registry-read-only-notice']").is_visible()
-        assert page.get_by_role("button", name="+ New Contract").count() == 0
-        assert page.locator("#contract-id").count() == 0
-
-    def test_published_blocks_are_read_only(self, page, server_reachable, base_url):
-        _goto_ok(page, f"{base_url}/registry/published-blocks")
-        page.locator("#published-blocks-grid").wait_for(state="visible", timeout=10_000)
-        assert page.locator("[data-testid='registry-read-only-notice']").is_visible()
-        assert page.get_by_role("button", name="+ New Published Block").count() == 0
-        assert page.locator("#pb-block-key").count() == 0
+        page.get_by_role("button", name="New Structure").click()
+        assert page.get_by_label("Example JSON (optional)").is_visible()
 
     def test_guardrail_create_edit_delete_roundtrip(self, page, server_reachable, base_url):
         guardrail_name = f"Nightfire Guardrail {uuid.uuid4().hex[:8]}"

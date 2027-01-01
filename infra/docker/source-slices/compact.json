@@ -320,6 +320,7 @@
     "core/application/extensions/service_support.py",
     "core/application/extensions/system_email.py",
     "core/application/extensions/system_email_sender.py",
+    "core/application/extensions/trigger_connection_field_contract.py",
     "core/application/extensions/uninstall_cleanup_queries.py",
     "core/application/extensions/uninstall_connection_inventory.py",
     "core/application/extensions/uninstall_descriptor_dependencies.py",
@@ -613,6 +614,7 @@
     "core/application/notifications/delivery_support.py",
     "core/application/notifications/dispatch.py",
     "core/application/notifications/overview.py",
+    "core/application/notifications/redrive.py",
     "core/application/notifications/repository.py",
     "core/application/notifications/route_connections.py",
     "core/application/notifications/sensitive_payload.py",
@@ -836,6 +838,7 @@
     "core/application/registry/registry_manager.py",
     "core/application/registry/saved_query_contract.py",
     "core/application/registry/seed_builder_metadata_sync.py",
+    "core/application/registry/skill_io_structures.py",
     "core/application/registry/skill_manifest.py",
     "core/application/registry/skill_registry.py",
     "core/application/registry/state_selector_shape.py",
@@ -988,6 +991,7 @@
     "core/application/tooling/ops/profile_benchmark_run.py",
     "core/application/tooling/ops/retention_cleanup.py",
     "core/application/tooling/ops/retention_cleanup_common.py",
+    "core/application/tooling/ops/retention_event_repository.py",
     "core/application/tooling/ops/retention_repository.py",
     "core/application/tooling/quality/__init__.py",
     "core/application/tooling/quality/backend_runtime.py",
@@ -2028,6 +2032,10 @@
     },
     {
       "path": "db/migrations/20261204180000_jobs_resume_claim_and_attention_order.sql",
+      "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
+    },
+    {
+      "path": "db/migrations/20261231120000_delete_unread_domain_event_outbox_rows.sql",
       "consumer": "core.infrastructure.db.schema_contract expected runtime migration history"
     },
     {

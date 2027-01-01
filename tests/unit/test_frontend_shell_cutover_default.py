@@ -139,8 +139,6 @@ _REGISTRY_REDIRECT_MARKERS = (
     'QueryAliasRedirect to="/registry/skills"',
     'QueryAliasRedirect to="/registry/guardrails"',
     'QueryAliasRedirect to="/registry/data-contracts"',
-    'QueryAliasRedirect to="/registry/fields"',
-    'QueryAliasRedirect to="/registry/published-blocks"',
 )
 
 

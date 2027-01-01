@@ -614,6 +614,7 @@ def test_preflight_and_rewrite_read_the_same_target_key() -> None:
     ("section", "id_field", "ref"),
     [
         ("data_contracts", "contract_id", "auto.brief.v1"),
+        ("data_contracts", "contract_id", "skill_io:draft:output:draft"),
         ("agents", "agent_id", "extension.writer"),
         ("skills", "skill_id", "extension.draft"),
     ],
@@ -729,3 +730,15 @@ def test_agent_depends_on_follows_renames_and_names_what_the_file_lacks() -> Non
         "soft": ["writer_2"],
         "hard": ["reviewer"],
     }
+
+
+def test_a_structure_is_imported_with_its_field() -> None:
+    definitions = _definitions()
+    schema = {"type": "object", "properties": {"title": {"type": "string"}}}
+    definitions["skills"][0]["expected_outputs"] = [
+        {"name": "draft", "type": "json", "required": True, "schema": schema}
+    ]
+    store = _Store()
+    _apply(store, definitions)
+
+    assert store.rows["skill"]["draft"]["expected_outputs"][0]["schema"] == schema

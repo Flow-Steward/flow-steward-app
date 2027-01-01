@@ -8232,15 +8232,6 @@ msgstr ""
 msgid "react.registry.agent_detail_sections"
 msgstr ""
 
-msgid "react.registry.agent_preview"
-msgstr ""
-
-msgid "react.registry.agent_relationships"
-msgstr ""
-
-msgid "react.registry.agent_scope"
-msgstr ""
-
 msgid "react.registry.agent_type"
 msgstr ""
 
@@ -8293,9 +8284,6 @@ msgid "react.registry.api_key"
 msgstr ""
 
 msgid "react.registry.apply_changelog_entry_value0_to_value1_value2"
-msgstr ""
-
-msgid "react.registry.assigned_skills"
 msgstr ""
 
 msgid "react.registry.audit_timeline_with_entity_history_revision_diffs_and_restore_actions"
@@ -8361,12 +8349,6 @@ msgstr ""
 msgid "react.registry.base_skill"
 msgstr ""
 
-msgid "react.registry.block_key"
-msgstr ""
-
-msgid "react.registry.block_type"
-msgstr ""
-
 msgid "react.registry.builder"
 msgstr ""
 
@@ -8377,12 +8359,6 @@ msgid "react.registry.canonical_prompt_contract_for_this_agent_identity_and_runt
 msgstr ""
 
 msgid "react.registry.catalog"
-msgstr ""
-
-msgid "react.registry.catalog_field"
-msgstr ""
-
-msgid "react.registry.catalog_field_variant_b749eaf0"
 msgstr ""
 
 msgid "react.registry.category_is_required"
@@ -8487,9 +8463,6 @@ msgstr ""
 msgid "react.registry.columns_selected"
 msgstr ""
 
-msgid "react.registry.comma_separated_agent_ids_leave_empty_to_apply_this_guardrail_to_all_agents"
-msgstr ""
-
 msgid "react.registry.comparing_revision_values"
 msgstr ""
 
@@ -8541,16 +8514,7 @@ msgstr ""
 msgid "react.registry.contract"
 msgstr ""
 
-msgid "react.registry.contract_i_o"
-msgstr ""
-
-msgid "react.registry.contract_id"
-msgstr ""
-
 msgid "react.registry.contract_type_json"
-msgstr ""
-
-msgid "react.registry.contracts_appear_here_after_workflow_and_capability_schemas_are_published"
 msgstr ""
 
 msgid "react.registry.copy_oauth_redirect_uri"
@@ -8622,21 +8586,6 @@ msgstr ""
 msgid "react.registry.data_connections_value0"
 msgstr ""
 
-msgid "react.registry.data_contract"
-msgstr ""
-
-msgid "react.registry.data_contracts"
-msgstr ""
-
-msgid "react.registry.data_contracts_are_generated_and_synchronized_from_registry_definitions_direct_edits_are_disabled_so_workflow_"
-msgstr ""
-
-msgid "react.registry.data_contracts_are_generated_and_synchronized_from_registry_definitions_direct_mutations_are_disabled_so_workf"
-msgstr ""
-
-msgid "react.registry.data_contracts_are_now_managed_from_react_while_preserving_current_backend_validation"
-msgstr ""
-
 msgid "react.registry.dataset"
 msgstr ""
 
@@ -8691,13 +8640,13 @@ msgstr ""
 msgid "react.registry.decimal_number"
 msgstr ""
 
-msgid "react.registry.dedicated_detail_route_for_value0_records"
-msgstr ""
-
 msgid "react.registry.defaults_to"
 msgstr ""
 
 msgid "react.registry.define_reusable_data_sources_from_extension_provided_dataset_connectors_then_link_them_to_projects"
+msgstr ""
+
+msgid "react.registry.delete_blocked_by_dependents"
 msgstr ""
 
 msgid "react.registry.delete_connection"
@@ -8721,6 +8670,9 @@ msgstr ""
 msgid "react.registry.delete_saved_query_value0"
 msgstr ""
 
+msgid "react.registry.delete_skill_description"
+msgstr ""
+
 msgid "react.registry.delete_value0"
 msgstr ""
 
@@ -8728,6 +8680,15 @@ msgid "react.registry.deleting"
 msgstr ""
 
 msgid "react.registry.delivery"
+msgstr ""
+
+msgid "react.registry.dependent_agent"
+msgstr ""
+
+msgid "react.registry.dependent_published_block"
+msgstr ""
+
+msgid "react.registry.dependent_workflow_step"
 msgstr ""
 
 msgid "react.registry.derived"
@@ -8955,9 +8916,6 @@ msgstr ""
 msgid "react.registry.display_read_only_lowercase"
 msgstr ""
 
-msgid "react.registry.display_read_only_projection"
-msgstr ""
-
 msgid "react.registry.display_read_write_lowercase"
 msgstr ""
 
@@ -9120,9 +9078,6 @@ msgstr ""
 msgid "react.registry.entity_id"
 msgstr ""
 
-msgid "react.registry.entity_payload"
-msgstr ""
-
 msgid "react.registry.entity_value0_deleted"
 msgstr ""
 
@@ -9216,9 +9171,6 @@ msgstr ""
 msgid "react.registry.failed_to_load_mcp_tool_impact"
 msgstr ""
 
-msgid "react.registry.failed_to_load_registry_detail"
-msgstr ""
-
 msgid "react.registry.failed_to_load_skill_detail"
 msgstr ""
 
@@ -9270,31 +9222,7 @@ msgstr ""
 msgid "react.registry.failed_to_validate_saved_query"
 msgstr ""
 
-msgid "react.registry.family"
-msgstr ""
-
-msgid "react.registry.field_catalog_entries_are_derived_from_registry_contracts_and_available_for_inspection"
-msgstr ""
-
-msgid "react.registry.field_definitions_appear_here_after_registry_contracts_are_synced"
-msgstr ""
-
-msgid "react.registry.field_key"
-msgstr ""
-
-msgid "react.registry.fields"
-msgstr ""
-
-msgid "react.registry.fields_are_derived_from_workflow_skill_and_published_block_contracts_direct_edits_are_disabled_to_avoid_breaki"
-msgstr ""
-
-msgid "react.registry.fields_are_derived_from_workflow_skill_and_published_block_contracts_direct_mutations_are_disabled_to_avoid_br"
-msgstr ""
-
 msgid "react.registry.filter_agents"
-msgstr ""
-
-msgid "react.registry.filter_contracts"
 msgstr ""
 
 msgid "react.registry.filter_datasets"
@@ -9303,13 +9231,7 @@ msgstr ""
 msgid "react.registry.filter_datasets_variant_6402a336"
 msgstr ""
 
-msgid "react.registry.filter_fields"
-msgstr ""
-
 msgid "react.registry.filter_guardrails"
-msgstr ""
-
-msgid "react.registry.filter_published_blocks"
 msgstr ""
 
 msgid "react.registry.filter_skills"
@@ -9393,9 +9315,6 @@ msgstr ""
 msgid "react.registry.healthy"
 msgstr ""
 
-msgid "react.registry.history"
-msgstr ""
-
 msgid "react.registry.hybrid"
 msgstr ""
 
@@ -9414,9 +9333,6 @@ msgstr ""
 msgid "react.registry.identifier_follows_display_name"
 msgstr ""
 
-msgid "react.registry.implementation_contract"
-msgstr ""
-
 msgid "react.registry.in_trash"
 msgstr ""
 
@@ -9433,9 +9349,6 @@ msgid "react.registry.install_an_extension_with_dataset_connectors_before_adding
 msgstr ""
 
 msgid "react.registry.instruction_1"
-msgstr ""
-
-msgid "react.registry.instruction_set"
 msgstr ""
 
 msgid "react.registry.integration"
@@ -9516,9 +9429,6 @@ msgstr ""
 msgid "react.registry.limit"
 msgstr ""
 
-msgid "react.registry.link_canonical_fields_when_possible_to_keep_workflow_contracts_aligned"
-msgstr ""
-
 msgid "react.registry.link_dataset_to_project_before_query"
 msgstr ""
 
@@ -9583,9 +9493,6 @@ msgid "react.registry.manual_e_g_recent_orders"
 msgstr ""
 
 msgid "react.registry.manual_endpoint"
-msgstr ""
-
-msgid "react.registry.manual_mapping"
 msgstr ""
 
 msgid "react.registry.manual_name"
@@ -10155,16 +10062,10 @@ msgstr ""
 msgid "react.registry.no_agents_found"
 msgstr ""
 
-msgid "react.registry.no_assigned_skills"
-msgstr ""
-
 msgid "react.registry.no_base_skill"
 msgstr ""
 
 msgid "react.registry.no_base_skill_selected_so_this_agent_has_no_defining_skill"
-msgstr ""
-
-msgid "react.registry.no_catalog_fields_match_search"
 msgstr ""
 
 msgid "react.registry.no_changelog_entries_found_with_current_filters"
@@ -10174,12 +10075,6 @@ msgid "react.registry.no_data_connections_in_this_workspace_yet"
 msgstr ""
 
 msgid "react.registry.no_data_connections_yet"
-msgstr ""
-
-msgid "react.registry.no_data_contracts_available"
-msgstr ""
-
-msgid "react.registry.no_data_contracts_match_search"
 msgstr ""
 
 msgid "react.registry.no_dataset_connectors_are_installed"
@@ -10219,9 +10114,6 @@ msgid "react.registry.no_expected_outputs_defined_yet"
 msgstr ""
 
 msgid "react.registry.no_explicit_diff_rows_were_returned"
-msgstr ""
-
-msgid "react.registry.no_fields_available"
 msgstr ""
 
 msgid "react.registry.no_guardrails_found"
@@ -10266,9 +10158,6 @@ msgstr ""
 msgid "react.registry.no_projects_are_assigned_to_this_workspace_yet"
 msgstr ""
 
-msgid "react.registry.no_published_blocks_available"
-msgstr ""
-
 msgid "react.registry.no_resources_match_the_current_search"
 msgstr ""
 
@@ -10297,9 +10186,6 @@ msgid "react.registry.no_special_format"
 msgstr ""
 
 msgid "react.registry.no_tools_assigned"
-msgstr ""
-
-msgid "react.registry.no_tools_attached"
 msgstr ""
 
 msgid "react.registry.no_tools_found"
@@ -10359,9 +10245,6 @@ msgstr ""
 msgid "react.registry.one_use_case_per_line"
 msgstr ""
 
-msgid "react.registry.only_for_json_list"
-msgstr ""
-
 msgid "react.registry.open_detail"
 msgstr ""
 
@@ -10419,9 +10302,6 @@ msgstr ""
 msgid "react.registry.pattern"
 msgstr ""
 
-msgid "react.registry.payload"
-msgstr ""
-
 msgid "react.registry.planning"
 msgstr ""
 
@@ -10432,9 +10312,6 @@ msgid "react.registry.preview_parameters_must_be_a_json_object"
 msgstr ""
 
 msgid "react.registry.preview_query"
-msgstr ""
-
-msgid "react.registry.preview_quick_context_and_prompt_contract_for_this_agent_before_runtime_execution"
 msgstr ""
 
 msgid "react.registry.preview_returned_no_rows"
@@ -10464,9 +10341,6 @@ msgstr ""
 msgid "react.registry.projected_tools"
 msgstr ""
 
-msgid "react.registry.projection"
-msgstr ""
-
 msgid "react.registry.projects_in_this_workspace"
 msgstr ""
 
@@ -10479,31 +10353,10 @@ msgstr ""
 msgid "react.registry.prompt_contract_injected_when_this_tool_is_selected_in_runtime_context"
 msgstr ""
 
-msgid "react.registry.prompt_editor"
-msgstr ""
-
 msgid "react.registry.prompts"
 msgstr ""
 
 msgid "react.registry.published"
-msgstr ""
-
-msgid "react.registry.published_block_contracts_appear_here_after_registry_publishing_completes"
-msgstr ""
-
-msgid "react.registry.published_blocks"
-msgstr ""
-
-msgid "react.registry.published_blocks_are_now_managed_in_react_with_json_first_contract_fidelity"
-msgstr ""
-
-msgid "react.registry.published_blocks_are_runtime_facing_contract_snapshots_direct_edits_are_disabled_so_executor_mappings_and_work"
-msgstr ""
-
-msgid "react.registry.published_blocks_are_runtime_facing_contract_snapshots_direct_mutations_are_disabled_so_executor_mappings_and_"
-msgstr ""
-
-msgid "react.registry.published_blocks_variant_b99dc4bf"
 msgstr ""
 
 msgid "react.registry.published_disabled"
@@ -10537,9 +10390,6 @@ msgid "react.registry.read_write"
 msgstr ""
 
 msgid "react.registry.reconnect_authorization"
-msgstr ""
-
-msgid "react.registry.record"
 msgstr ""
 
 msgid "react.registry.refresh_schema_from_the_connection_then_choose_the_exact_resources_and_columns_this_dataset_may_expose"
@@ -10704,9 +10554,6 @@ msgstr ""
 msgid "react.registry.rule"
 msgstr ""
 
-msgid "react.registry.rule_configuration"
-msgstr ""
-
 msgid "react.registry.rule_metadata_and_business_controls_that_define_what_this_guardrail_enforces_at_runtime"
 msgstr ""
 
@@ -10726,9 +10573,6 @@ msgid "react.registry.run_validation"
 msgstr ""
 
 msgid "react.registry.runtime"
-msgstr ""
-
-msgid "react.registry.runtime_dependencies"
 msgstr ""
 
 msgid "react.registry.runtime_environment"
@@ -10765,9 +10609,6 @@ msgid "react.registry.save_prompts"
 msgstr ""
 
 msgid "react.registry.save_query"
-msgstr ""
-
-msgid "react.registry.save_scope"
 msgstr ""
 
 msgid "react.registry.save_skills"
@@ -10845,13 +10686,7 @@ msgstr ""
 msgid "react.registry.search_catalog"
 msgstr ""
 
-msgid "react.registry.search_catalog_fields"
-msgstr ""
-
 msgid "react.registry.search_connections"
-msgstr ""
-
-msgid "react.registry.search_data_contracts"
 msgstr ""
 
 msgid "react.registry.search_datasets"
@@ -10998,16 +10833,10 @@ msgstr ""
 msgid "react.registry.skills_catalog"
 msgstr ""
 
-msgid "react.registry.skills_variant_cca63e6c"
-msgstr ""
-
 msgid "react.registry.source"
 msgstr ""
 
 msgid "react.registry.source_kind"
-msgstr ""
-
-msgid "react.registry.source_ref"
 msgstr ""
 
 msgid "react.registry.source_variant_0e570ca6"
@@ -11049,6 +10878,210 @@ msgstr ""
 msgid "react.registry.stored_securely_in_secret_refs_leave_blank_to_keep_the_existing_stored_secret"
 msgstr ""
 
+msgid "react.registry.structure"
+msgstr ""
+
+msgid "react.registry.structure_add_by_hand"
+msgstr ""
+
+msgid "react.registry.structure_add_field"
+msgstr ""
+
+msgid "react.registry.structure_add_inside"
+msgstr ""
+
+msgid "react.registry.structure_allowed_values"
+msgstr ""
+
+msgid "react.registry.structure_allowed_values_example"
+msgstr ""
+
+msgid "react.registry.structure_create_fields"
+msgstr ""
+
+msgid "react.registry.structure_derived_help"
+msgstr ""
+
+msgid "react.registry.structure_example"
+msgstr ""
+
+msgid "react.registry.structure_example_help"
+msgstr ""
+
+msgid "react.registry.structure_example_invalid"
+msgstr ""
+
+msgid "react.registry.structure_example_list_for_json"
+msgstr ""
+
+msgid "react.registry.structure_example_no_fields"
+msgstr ""
+
+msgid "react.registry.structure_example_replaces"
+msgstr ""
+
+msgid "react.registry.structure_field"
+msgstr ""
+
+msgid "react.registry.structure_field_count"
+msgstr ""
+
+msgid "react.registry.structure_field_description"
+msgstr ""
+
+msgid "react.registry.structure_field_type"
+msgstr ""
+
+msgid "react.registry.structure_input_example"
+msgstr ""
+
+msgid "react.registry.structure_input_missing_help"
+msgstr ""
+
+msgid "react.registry.structure_input_optional_help"
+msgstr ""
+
+msgid "react.registry.structure_input_preview"
+msgstr ""
+
+msgid "react.registry.structure_input_shared_help"
+msgstr ""
+
+msgid "react.registry.structure_inputs_help"
+msgstr ""
+
+msgid "react.registry.structure_item_object"
+msgstr ""
+
+msgid "react.registry.structure_list_item"
+msgstr ""
+
+msgid "react.registry.structure_make_copy"
+msgstr ""
+
+msgid "react.registry.structure_missing_help"
+msgstr ""
+
+msgid "react.registry.structure_missing_title"
+msgstr ""
+
+msgid "react.registry.structure_needs_name"
+msgstr ""
+
+msgid "react.registry.structure_no_fields"
+msgstr ""
+
+msgid "react.registry.structure_not_set"
+msgstr ""
+
+msgid "react.registry.structure_nullable_help"
+msgstr ""
+
+msgid "react.registry.structure_of"
+msgstr ""
+
+msgid "react.registry.structure_outputs_help"
+msgstr ""
+
+msgid "react.registry.structure_paste_example"
+msgstr ""
+
+msgid "react.registry.structure_preview"
+msgstr ""
+
+msgid "react.registry.structure_problem_duplicate_name"
+msgstr ""
+
+msgid "react.registry.structure_problem_empty_object"
+msgstr ""
+
+msgid "react.registry.structure_problem_field_name"
+msgstr ""
+
+msgid "react.registry.structure_problem_options"
+msgstr ""
+
+msgid "react.registry.structure_remove_field"
+msgstr ""
+
+msgid "react.registry.structure_required"
+msgstr ""
+
+msgid "react.registry.structure_save"
+msgstr ""
+
+msgid "react.registry.structure_save_failed"
+msgstr ""
+
+msgid "react.registry.structure_schema_only"
+msgstr ""
+
+msgid "react.registry.structure_shared"
+msgstr ""
+
+msgid "react.registry.structure_shared_help"
+msgstr ""
+
+msgid "react.registry.structure_shared_read_only"
+msgstr ""
+
+msgid "react.registry.structure_this_input"
+msgstr ""
+
+msgid "react.registry.structure_this_object"
+msgstr ""
+
+msgid "react.registry.structure_this_output"
+msgstr ""
+
+msgid "react.registry.structure_too_many_nullable"
+msgstr ""
+
+msgid "react.registry.structure_too_many_nullable_help"
+msgstr ""
+
+msgid "react.registry.structure_type_boolean"
+msgstr ""
+
+msgid "react.registry.structure_type_choice"
+msgstr ""
+
+msgid "react.registry.structure_type_integer"
+msgstr ""
+
+msgid "react.registry.structure_type_list_number"
+msgstr ""
+
+msgid "react.registry.structure_type_list_object"
+msgstr ""
+
+msgid "react.registry.structure_type_list_text"
+msgstr ""
+
+msgid "react.registry.structure_type_number"
+msgstr ""
+
+msgid "react.registry.structure_type_object"
+msgstr ""
+
+msgid "react.registry.structure_type_text"
+msgstr ""
+
+msgid "react.registry.structure_unset"
+msgstr ""
+
+msgid "react.registry.structure_use_existing"
+msgstr ""
+
+msgid "react.registry.structure_used_by"
+msgstr ""
+
+msgid "react.registry.structures"
+msgstr ""
+
+msgid "react.registry.structures_help"
+msgstr ""
+
 msgid "react.registry.supplies"
 msgstr ""
 
@@ -11059,9 +11092,6 @@ msgid "react.registry.sync_remote_actions_choose_the_allowlist_and_publish_only_
 msgstr ""
 
 msgid "react.registry.sync_status"
-msgstr ""
-
-msgid "react.registry.system_and_role_prompts_for_this_agent_save_writes_directly_to_the_entity_prompt_set"
 msgstr ""
 
 msgid "react.registry.system_prompt"
@@ -11148,9 +11178,6 @@ msgstr ""
 msgid "react.registry.this_dataset_needs_to_be_rebound_to_a_query_capable_data_connection"
 msgstr ""
 
-msgid "react.registry.this_moves_the_record_out_of_the_active_catalog_when_the_backend_supports_soft_delete"
-msgstr ""
-
 msgid "react.registry.this_moves_value0_to_trash"
 msgstr ""
 
@@ -11172,9 +11199,6 @@ msgstr ""
 msgid "react.registry.tool_access"
 msgstr ""
 
-msgid "react.registry.tool_access_map"
-msgstr ""
-
 msgid "react.registry.tool_config"
 msgstr ""
 
@@ -11185,12 +11209,6 @@ msgid "react.registry.tool_detail_sections"
 msgstr ""
 
 msgid "react.registry.tool_not_found"
-msgstr ""
-
-msgid "react.registry.tool_prompt"
-msgstr ""
-
-msgid "react.registry.tool_prompt_variant_0d0b37e6"
 msgstr ""
 
 msgid "react.registry.tool_unavailable"
@@ -11253,9 +11271,6 @@ msgstr ""
 msgid "react.registry.update_connection_settings_existing_secret_headers_are_never_shown_provide_replacement_headers_only_when_rotat"
 msgstr ""
 
-msgid "react.registry.update_the_saved_settings_for_this"
-msgstr ""
-
 msgid "react.registry.use_cases"
 msgstr ""
 
@@ -11263,9 +11278,6 @@ msgid "react.registry.use_introspection_on_the_selected_connection_to_load_resou
 msgstr ""
 
 msgid "react.registry.use_name_in_sql_for_a_named_parameter"
-msgstr ""
-
-msgid "react.registry.use_the_dedicated_workflow_surfaces_to_run_full_preview_execution_this_tab_keeps_the_detail_route_workflow_awa"
 msgstr ""
 
 msgid "react.registry.use_the_parameter_name_without_the_colon"
@@ -11293,9 +11305,6 @@ msgid "react.registry.validation_issue_severity"
 msgstr ""
 
 msgid "react.registry.value0_connectors"
-msgstr ""
-
-msgid "react.registry.value0_detail"
 msgstr ""
 
 msgid "react.registry.value0_id"
@@ -11331,12 +11340,6 @@ msgstr ""
 msgid "react.registry.value0_of_value1_connectors"
 msgstr ""
 
-msgid "react.registry.value0_options"
-msgstr ""
-
-msgid "react.registry.value0_search"
-msgstr ""
-
 msgid "react.registry.value0_unavailable"
 msgstr ""
 
@@ -11347,15 +11350,6 @@ msgid "react.registry.value0_values_do_not_need_a_format"
 msgstr ""
 
 msgid "react.registry.view"
-msgstr ""
-
-msgid "react.registry.view_data_contracts"
-msgstr ""
-
-msgid "react.registry.view_field_catalog"
-msgstr ""
-
-msgid "react.registry.view_published_blocks"
 msgstr ""
 
 msgid "react.registry.warehouse_reporting"
@@ -13623,9 +13617,6 @@ msgstr ""
 msgid "react.shared.failed_to_load_record"
 msgstr ""
 
-msgid "react.shared.fields"
-msgstr ""
-
 msgid "react.shared.files_included_with_the_extension"
 msgstr ""
 
@@ -13819,9 +13810,6 @@ msgid "react.shared.project_destination_required"
 msgstr ""
 
 msgid "react.shared.projects_marked_for_reassignment_will_stay_active_and_be_moved_before_this_workspace_goes_to_trash"
-msgstr ""
-
-msgid "react.shared.published_blocks"
 msgstr ""
 
 msgid "react.shared.reassign"
@@ -14533,6 +14521,9 @@ msgid "react.workflows.always_true"
 msgstr ""
 
 msgid "react.workflows.and"
+msgstr ""
+
+msgid "react.workflows.any_connection"
 msgstr ""
 
 msgid "react.workflows.appear_here"
@@ -16850,6 +16841,18 @@ msgid "react.workflows.schedule_name_required"
 msgstr ""
 
 msgid "react.workflows.step_saved_with_connection_repair"
+msgstr ""
+
+msgid "react.workflows.trigger_connection_gone"
+msgstr ""
+
+msgid "react.workflows.trigger_connection_gone_option"
+msgstr ""
+
+msgid "react.workflows.trigger_connection_none"
+msgstr ""
+
+msgid "react.workflows.trigger_connections_load_failed"
 msgstr ""
 
 msgid "react.workflows.uses_the_one_already_here_unchanged"
@@ -22612,9 +22615,6 @@ msgstr ""
 msgid "registry.skill_detail.io.expected_outputs"
 msgstr ""
 
-msgid "registry.skill_detail.io.no_contract"
-msgstr ""
-
 msgid "registry.skill_detail.io.outputs_help"
 msgstr ""
 
@@ -27915,6 +27915,9 @@ msgstr ""
 msgid "react.registry.agent_own_inputs"
 msgstr ""
 
+msgid "react.registry.agent_own_io_help"
+msgstr ""
+
 msgid "react.registry.agent_own_outputs"
 msgstr ""
 
@@ -29227,6 +29230,75 @@ msgid "react.registry.mcp_header_secret_bearer_helper"
 msgstr ""
 
 msgid "react.registry.mcp_header_secret_value_helper"
+msgstr ""
+
+msgid "react.registry.structure_delete_in_use"
+msgstr ""
+
+msgid "react.registry.structure_delete_in_use_help"
+msgstr ""
+
+msgid "react.registry.structure_details_tab"
+msgstr ""
+
+msgid "react.registry.structure_disabled"
+msgstr ""
+
+msgid "react.registry.structure_example_optional"
+msgstr ""
+
+msgid "react.registry.structure_fields"
+msgstr ""
+
+msgid "react.registry.structure_id"
+msgstr ""
+
+msgid "react.registry.structure_kind_json"
+msgstr ""
+
+msgid "react.registry.structure_kind_list"
+msgstr ""
+
+msgid "react.registry.structure_load_failed"
+msgstr ""
+
+msgid "react.registry.structure_restore_note"
+msgstr ""
+
+msgid "react.registry.structure_restore_read_only"
+msgstr ""
+
+msgid "react.registry.structure_save_details"
+msgstr ""
+
+msgid "react.registry.structure_sections"
+msgstr ""
+
+msgid "react.registry.structure_unused"
+msgstr ""
+
+msgid "react.registry.structure_unused_help"
+msgstr ""
+
+msgid "react.registry.structure_use_input"
+msgstr ""
+
+msgid "react.registry.structure_use_output"
+msgstr ""
+
+msgid "react.registry.structure_used_in"
+msgstr ""
+
+msgid "react.registry.structures_back"
+msgstr ""
+
+msgid "react.registry.structures_empty"
+msgstr ""
+
+msgid "react.registry.structures_empty_help"
+msgstr ""
+
+msgid "react.registry.structures_list_help"
 msgstr ""
 
 msgid "react.workflows.http_auth_value_on_save"

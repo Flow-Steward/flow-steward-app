@@ -924,7 +924,7 @@
       "doctor_required": false,
       "secret": false,
       "preserve_existing": true,
-      "default": "flow-steward-app:0.9.54",
+      "default": "flow-steward-app:0.9.55",
       "owner": "images"
     },
     {
@@ -2346,7 +2346,7 @@
       "doctor_required": false,
       "secret": false,
       "preserve_existing": true,
-      "default": "flow-steward-control:0.9.54",
+      "default": "flow-steward-control:0.9.55",
       "owner": "images"
     },
     {
@@ -3479,7 +3479,7 @@
       "doctor_required": false,
       "secret": false,
       "preserve_existing": true,
-      "default": "flow-steward-frontend:0.9.54",
+      "default": "flow-steward-frontend:0.9.55",
       "owner": "images",
       "notes": "Optional development frontend image; production application images already contain the built frontend shell."
     },
@@ -5486,7 +5486,7 @@
       "preserve_existing": true,
       "default": "30",
       "owner": "runtime",
-      "notes": "Durable job and accepted request-idempotency result retention in days (range 1 .. 3650)."
+      "notes": "Retention in days of accepted request-idempotency results (range 1 .. 3650). It does not delete jobs: finished jobs follow the job-log window (FS_RETENTION_MESSAGES_DAYS or Settings, Retention)."
     },
     {
       "name": "FS_RETENTION_EVENTS_DAYS",
@@ -5554,7 +5554,7 @@
       "preserve_existing": true,
       "default": "30",
       "owner": "runtime",
-      "notes": "Default job-log (agent message) retention in days for accounts with no saved retention policy (range 1 .. 3650)."
+      "notes": "Default job-log window in days for accounts with no saved retention policy (range 1 .. 3650). Finished jobs, agent messages and finished provider trigger events older than this are deleted."
     },
     {
       "name": "FS_RETENTION_TRASH_DAYS",
@@ -6733,7 +6733,7 @@
       "doctor_required": false,
       "secret": false,
       "preserve_existing": true,
-      "default": "flow-steward-worker:0.9.54",
+      "default": "flow-steward-worker:0.9.55",
       "owner": "images"
     },
     {
@@ -7128,7 +7128,7 @@
       "doctor_required": false,
       "secret": false,
       "preserve_existing": true,
-      "default": "flow-steward-mcp:0.9.54",
+      "default": "flow-steward-mcp:0.9.55",
       "owner": "images"
     },
     {

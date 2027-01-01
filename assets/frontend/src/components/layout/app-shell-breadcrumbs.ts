@@ -84,6 +84,9 @@ export function breadcrumbsForPath(
     return [{ label, to: parent }, { label: detailLabel }];
   }
 
+  const own = getExactChildRouteLabels(t).get(normalized);
+  if (own) return [{ label: own }];
+
   const last = normalized.split("/").findLast(Boolean) ?? "current-page";
   return [
     { label: OPAQUE_SEGMENT.test(last) ? t("react.shared.current_page", "Current page") : humanize(last, t) },

@@ -244,10 +244,6 @@ def create_frontend_shell_router(
         @router.get("/registry/workspaces/{workspace_id}", include_in_schema=False)
         @router.get("/registry/data-contracts", include_in_schema=False)
         @router.get("/registry/data-contracts/{contract_id}", include_in_schema=False)
-        @router.get("/registry/fields", include_in_schema=False)
-        @router.get("/registry/fields/{field_key}", include_in_schema=False)
-        @router.get("/registry/published-blocks", include_in_schema=False)
-        @router.get("/registry/published-blocks/{block_key}", include_in_schema=False)
         async def public_registry_shell(
             request: Request,
             workflow_id: str = "",
@@ -259,8 +255,6 @@ def create_frontend_shell_router(
             dataset_id: str = "",
             workspace_id: str = "",
             contract_id: str = "",
-            field_key: str = "",
-            block_key: str = "",
         ):
             _ = (
                 workflow_id,
@@ -272,8 +266,6 @@ def create_frontend_shell_router(
                 dataset_id,
                 workspace_id,
                 contract_id,
-                field_key,
-                block_key,
             )
             return _shell_response(request)
 

@@ -256,6 +256,7 @@ COPY --chmod=u=rwX,go=rX --chown=fs:fs \
     core/application/registry/db_store_skills_mixin.py \
     core/application/registry/db_store_workflows_mixin.py \
     core/application/registry/prompt_contracts.py \
+    core/application/registry/skill_io_structures.py \
     core/application/registry/output_contract_fields.py \
     core/application/registry/step_skill_resolution.py \
     core/application/registry/workflow_definition_rows.py \

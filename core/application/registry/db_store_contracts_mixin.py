@@ -94,8 +94,13 @@ class RegistryDBStoreContractsMixin:
         return deduped
 
     @staticmethod
-    def _build_contract_schema(items: list[dict]) -> dict:
-        """Derive JSON-schema-like contract metadata from structured I/O rows."""
+    def _build_contract_schema(items: list[dict], *, default_required: bool = False) -> dict:
+        """Derive JSON-schema-like contract metadata from structured I/O rows.
+
+        Property types keep the product names (``text``, ``list``); readers of
+        this metadata map them, see ``output_contract_fields``. Pass the default
+        the rows are stored with, so the metadata names the same required fields.
+        """
         normalized = [item for item in (items or []) if str(item.get("name") or "").strip()]
         properties = {}
         for item in normalized:
@@ -107,7 +112,7 @@ class RegistryDBStoreContractsMixin:
             if contract_id:
                 prop["contract_id"] = contract_id
             properties[item["name"]] = prop
-        required = [item["name"] for item in normalized if item.get("required", False)]
+        required = [item["name"] for item in normalized if item.get("required", default_required)]
         return {
             "type": "object",
             "properties": properties,
@@ -156,6 +161,41 @@ class RegistryDBStoreContractsMixin:
         with self._cursor() as cur:
             cur.execute(f"SELECT * FROM registry_data_contracts {where_sql} ORDER BY contract_id")
             return [dict(r) for r in cur.fetchall()]
+
+    def list_contract_uses(self) -> dict[str, list[dict[str, str]]]:
+        """Where each contract is used, Trash excluded: skill fields and callable workflows."""
+        with self._cursor() as cur:
+            cur.execute(
+                """SELECT io.contract_id, 'skill' AS entity_type, s.skill_id AS entity_id,
+                          COALESCE(NULLIF(s.display_name, ''), s.skill_id) AS display_name,
+                          io.direction, io.name AS field
+                   FROM (SELECT skill_id, contract_id, name, sort_order, 'input' AS direction
+                           FROM registry_skill_inputs
+                         UNION ALL
+                         SELECT skill_id, contract_id, name, sort_order, 'output'
+                           FROM registry_skill_outputs) io
+                   JOIN registry_skills s ON s.skill_id = io.skill_id AND s.deleted_at IS NULL
+                   WHERE io.contract_id IS NOT NULL
+                   UNION ALL
+                   SELECT item.value->>'contract_id', 'workflow', w.workflow_id::text,
+                          COALESCE(NULLIF(w.display_name, ''), w.workflow_id::text),
+                          side.direction, COALESCE(item.value->>'name', '')
+                   FROM registry_workflows w
+                   CROSS JOIN (VALUES ('input', 'expected_inputs'),
+                                      ('output', 'expected_outputs')) side(direction, key)
+                   CROSS JOIN LATERAL jsonb_array_elements(
+                       CASE jsonb_typeof(w.settings->'callable'->side.key)
+                           WHEN 'array' THEN w.settings->'callable'->side.key
+                           ELSE '[]'::jsonb END) item(value)
+                   WHERE w.deleted_at IS NULL
+                     AND COALESCE(item.value->>'contract_id', '') <> ''
+                   ORDER BY entity_type, display_name, entity_id, direction, field"""
+            )
+            uses: dict[str, list[dict[str, str]]] = {}
+            for row in cur.fetchall():
+                use = {key: str(value) for key, value in dict(row).items()}
+                uses.setdefault(use.pop("contract_id"), []).append(use)
+            return uses
 
     def save_data_contract(
         self, data: dict, author: str = "admin", *, create_only: bool = False

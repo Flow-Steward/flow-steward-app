@@ -19,6 +19,7 @@ from core.application.registry.public_contract_projection_helpers import (
     _register_public_field_source,
     _stable_hash,
 )
+from core.application.registry.skill_io_structures import is_own_structure_id
 
 logger = logging.getLogger(__name__)
 
@@ -229,14 +230,20 @@ def _build_desired_projection_state(db, *, now: datetime) -> dict[str, Any]:
                     contract_id = (
                         str(row.get("contract_id") or "").strip() or f"auto.{field_key}.v1"
                     )
-                    contract_backrefs.append(
-                        {
-                            "skill_id": skill_id,
-                            "io_kind": io_kind,
-                            "field_key": field_key,
-                            "contract_id": contract_id,
-                        }
-                    )
+                    if is_own_structure_id(contract_id):
+                        # The structure belongs to this skill's field alone. The
+                        # shared field keeps the generated shape, and the skill's
+                        # row keeps pointing at its own structure.
+                        contract_id = f"auto.{field_key}.v1"
+                    else:
+                        contract_backrefs.append(
+                            {
+                                "skill_id": skill_id,
+                                "io_kind": io_kind,
+                                "field_key": field_key,
+                                "contract_id": contract_id,
+                            }
+                        )
                     bucket["data_contract_id"] = _merge_field_contract(
                         bucket.get("data_contract_id"), contract_id
                     )

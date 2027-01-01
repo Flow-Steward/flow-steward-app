@@ -64,7 +64,7 @@ function dependencyLabel(dependency: WorkflowImportDependency, t: I18nContextVal
     extension: t("react.workflows.import_extension_install", "extension install"),
     project_connection: t("react.workflows.import_project_connection", "project connection"),
     hook_binding: t("react.workflows.import_hook_binding", "hook connection"),
-    data_contract: t("react.workflows.import_data_contract", "data contract"),
+    data_contract: t("react.workflows.import_data_contract", "structure"),
     guardrail: t("react.workflows.import_guardrail", "guardrail"),
     guardrail_project: t("react.workflows.import_guardrail_project", "project for guardrails"),
   };
@@ -100,15 +100,15 @@ function actionLabel(action: string, t: I18nContextValue["t"] = fallbackContext.
 
 function dependencyStatusLabel(status: string, t: I18nContextValue["t"] = fallbackContext.t) {
   const labels: Record<string, string> = {
-    resolved: t("react.workflows.import_status_resolved", "resolved"),
-    create_from_bundle: t("react.workflows.import_status_from_file", "created from file"),
-    missing: t("react.workflows.import_status_missing", "missing"),
-    conflict: t("react.workflows.import_status_conflict", "conflict"),
-    requires_mapping: t("react.workflows.import_status_mapping", "requires_mapping"),
-    requires_extension_install: t("react.workflows.import_status_install", "requires_extension_install"),
-    requires_project_connection: t("react.workflows.import_status_connection", "requires_project_connection"),
-    protected_reference: t("react.workflows.import_status_protected", "protected_reference"),
-    blocked: t("react.workflows.import_status_blocked", "blocked"),
+    resolved: t("react.workflows.import_status_resolved", "Resolved"),
+    create_from_bundle: t("react.workflows.import_status_from_file", "Created from file"),
+    missing: t("react.workflows.import_status_missing", "Missing"),
+    conflict: t("react.workflows.import_status_conflict", "Conflict"),
+    requires_mapping: t("react.workflows.import_status_mapping", "Needs mapping"),
+    requires_extension_install: t("react.workflows.import_status_install", "Extension not installed"),
+    requires_project_connection: t("react.workflows.import_status_connection", "Connection needed"),
+    protected_reference: t("react.workflows.import_status_protected", "Protected reference"),
+    blocked: t("react.workflows.import_status_blocked", "Blocked"),
   };
   return labels[status] || status;
 }
@@ -394,7 +394,10 @@ function DependencyResolutionRow({ dependency, dependencyOptions, effectiveDepen
         <div className="fs-field-helper">{dependency.dependency_type} / {dependency.ref}</div>
         {message ? <div className="fs-field-helper">{message}</div> : null}
       </div>
-      <div className="md:col-span-3"><span className="fs-field-label">{t("extensions.runtime.status", "Status")}</span><DsBadge tone={statusTone(status)}>{dependencyStatusLabel(status, t)}</DsBadge></div>
+      <div className="fs-field md:col-span-3">
+        <span className="fs-field-label">{t("extensions.runtime.status", "Status")}</span>
+        <span><DsBadge tone={statusTone(status)}>{dependencyStatusLabel(status, t)}</DsBadge></span>
+      </div>
       <div className="fs-field md:col-span-4">
         <span className="fs-field-label">{t("security_overview.columns.action", "Action")}</span>
         <ResolutionActionControl actions={actions} dependency={dependency} needsResolution={needsResolution} selectedAction={selectedAction} updateResolution={updateResolution} />

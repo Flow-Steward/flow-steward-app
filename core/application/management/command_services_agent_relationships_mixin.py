@@ -24,6 +24,7 @@ from core.application.registry.db_store_agents_mixin import (
     AgentRelationshipReadinessError,
     AgentRelationshipValidationError,
 )
+from core.application.registry.skill_io_structures import keep_own_structures
 
 from .command_services_agent_rules import (
     contract_items_error,
@@ -277,7 +278,8 @@ class AgentRelationshipCommandsMixin:
                 entity_type="agent", entity_id=agent_id, action=f"save_{kind}", issues=issues
             )
         if skill_id:
-            getattr(db, f"set_skill_{kind}")(skill_id, items)
+            stored = getattr(db, f"get_skill_{kind}")(skill_id)
+            getattr(db, f"set_skill_{kind}")(skill_id, keep_own_structures(items, stored))
             self._reload_registry()
             db.materialize_agents_for_skill(skill_id)
             return getattr(db, f"get_skill_{kind}")(skill_id)

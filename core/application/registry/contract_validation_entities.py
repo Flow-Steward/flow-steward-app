@@ -77,16 +77,17 @@ def validate_skill_readiness(db, skill_id: str, *, account_id: str = DEFAULT_ACC
                 )
             )
     for idx, item in enumerate(outputs):
-        if (
-            str(item.get("type") or "") in {"json", "list", "object", "array"}
-            and not str(item.get("contract_id") or "").strip()
+        # A generated ``auto.`` contract accepts any value, so it is no structure.
+        contract_id = str(item.get("contract_id") or "").strip()
+        if str(item.get("type") or "") in {"json", "list", "object", "array"} and (
+            not contract_id or contract_id.startswith("auto.")
         ):
             warnings.append(
                 _issue(
                     code="skill.output_data_contract_missing",
                     message=(
-                        f"Structured output '{item['name']}' has no data contract; "
-                        "structured output schema will stay generic for this field"
+                        f"Output '{item['name']}' has no structure; the model can return "
+                        "any fields, and a missing or misnamed one is not noticed"
                     ),
                     path=f"skill.expected_outputs[{idx}].contract_id",
                     severity="warning",

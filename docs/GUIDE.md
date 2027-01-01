@@ -1523,7 +1523,7 @@ browser-authority review in the Flow Steward interface.
 | `agent_list` / `agent_get` / `skill_list` / `skill_get` | List and read agents and skills, disabled ones included, through `GET /api/agents`, `/api/agents/{agent_id}`, `/api/skills` and `/api/skills/{skill_id}`. |
 | `agent_create` / `skill_create` | Create one agent or skill (disabled by default) under exactly the requested ID through `POST /api/agents` or `POST /api/skills`. |
 | `agent_update` / `skill_update` | Change only the passed fields through `PATCH /api/agents/{agent_id}` or `PATCH /api/skills/{skill_id}`. |
-| `skill_inputs_set` / `skill_outputs_set` | Replace a skill's whole input or output contract through `PUT /api/skills/{skill_id}/inputs` or `/outputs`. |
+| `skill_inputs_set` / `skill_outputs_set` | Replace a skill's whole input or output contract through `PUT /api/skills/{skill_id}/inputs` or `/outputs`. A JSON or list field takes its structure as `schema` (JSON Schema); an input is checked against it before the model runs, and every answer after. |
 | `agent_validate` / `skill_validate` | Read readiness through the `contract-validation` routes; a valid result is a static check. |
 | `agent_skill_assign` / `agent_skill_unassign` / `agent_skill_set_instructions` | Assign a skill to an agent with optional instructions, remove it, or replace its instructions, through `POST`/`DELETE /api/agents/{agent_id}/skills[/{skill_id}]` and `PUT /api/agents/{agent_id}/skills/{skill_id}/prompt`. |
 | `agent_set_enabled` / `skill_set_enabled` / `workflow_set_enabled` | Set the desired enabled state (never a toggle) through the `PATCH` route with `enabled`; a workflow also needs `expected_revision`. |
@@ -1830,6 +1830,11 @@ Administrators can open **Monitoring → Events**. Use the workflow, event famil
 subtype, exact event type, dispatch status, and period filters to narrow the
 **Events list**. Select an event row to open its detail drawer; the drawer shows
 the selected event and its recorded dispatch and command information.
+
+An event whose notification failed shows **Redrive failed dispatches**. A worker
+delivers the redriven dispatches within about a minute, and the open drawer follows
+the status to its result. A message that was already delivered, or may have been, is
+not sent again; the reason of each failed dispatch is shown below the button.
 
 ### Search
 

@@ -145,7 +145,7 @@ def test_a_derived_agent_skill_block_takes_the_shape_from_the_skill_output():
     assert row["response_schema"]["items"]["type"] == "object"
     assert contract.validate({"action_items": [{"task": "Fix", "owner": "Tom"}]}) == []
     assert contract.validate({"action_items": ["Tom: fix the bug"]}) == [
-        "Invalid type or value for output 'action_items'"
+        "Invalid type or value for output 'action_items' at '[0]'"
     ]
 
 

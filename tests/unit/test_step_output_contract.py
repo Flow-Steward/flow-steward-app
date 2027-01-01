@@ -9,6 +9,7 @@ import pytest
 
 from core.application.registry.io_resolver import IOResolver
 from core.application.registry.step_output_contract import (
+    InvalidOutputDeclarationError,
     OutputContractResolutionError,
     resolve_step_output_contract,
 )
@@ -304,8 +305,15 @@ def test_authored_precise_schema_views_are_exact_and_reject_wrong_shape(schema_o
         == authored
     )
     assert contract.validate({"result": {"n": 0}}) == []
-    for wrong in ["scalar", {"n": "zero"}, {}, {"n": 0, "extra": True}]:
-        assert contract.validate({"result": wrong}) == ["Invalid type or value for output 'result'"]
+    for wrong, place in [
+        ("scalar", ""),
+        ({"n": "zero"}, " at 'n'"),
+        ({}, ": missing n"),
+        ({"n": 0, "extra": True}, ""),
+    ]:
+        assert contract.validate({"result": wrong}) == [
+            f"Invalid type or value for output 'result'{place}"
+        ]
     authored["properties"]["n"]["type"] = "string"
     assert contract.validate({"result": {"n": 0}}) == []
 
@@ -396,6 +404,66 @@ def test_no_block_legacy_skill_metadata_is_normalized_at_the_actual_generator_bo
     assert runtime.rows == readiness.rows
     assert runtime.validate({"result": value}) == []
     assert build_phase_result_json_schema(runtime.rows) == build_phase_result_json_schema(rows)
+
+
+@pytest.mark.parametrize(
+    ("kind", "schema_type", "value"),
+    [
+        ("text", "string", "pass"),
+        ("str", "string", "pass"),
+        ("select", "string", "pass"),
+        ("int", "integer", 3),
+        ("integer", "integer", 3),
+        ("decimal", "number", 1.5),
+        ("bool", "boolean", False),
+        ("dict", "object", {}),
+        ("map", "object", {}),
+        ("file", "object", {}),
+        ("tuple", "array", []),
+        ("set", "array", []),
+    ],
+)
+def test_generated_schema_that_omits_required_rows_is_still_metadata(kind, schema_type, value):
+    from core.application.registry.db_store import RegistryDBStore
+
+    store = ContractStore()
+    store._build_contract_schema = RegistryDBStore._build_contract_schema
+    # Rows are stored required; a schema saved without the flag lists none.
+    store.skill["_outputs"] = [{"name": "result", "type": kind, "required": True}]
+    store.skill["output_schema"] = store._build_contract_schema([{"name": "result", "type": kind}])
+    assert store.skill["output_schema"]["required"] == []
+
+    row = resolve(store).rows[0]
+
+    assert row["required"] is True
+    assert row["contract_schema"] == {"type": schema_type}
+    # The model is asked for the same type its answer is validated against.
+    assert row["response_schema"]["type"] == schema_type
+    assert resolve(store).validate({"result": value}) == []
+
+
+@pytest.mark.parametrize("change", ["authored_property", "undeclared_required"])
+def test_an_authored_invalid_schema_is_not_mistaken_for_metadata(change):
+    from core.application.registry.db_store import RegistryDBStore
+
+    store = ContractStore()
+    store._build_contract_schema = RegistryDBStore._build_contract_schema
+    schema = store._build_contract_schema(store.skill["_outputs"])
+    if change == "authored_property":
+        schema["properties"]["summary"]["minLength"] = 1
+    else:
+        schema["required"] = ["ghost"]
+    store.skill["output_schema"] = schema
+    with pytest.raises(InvalidOutputDeclarationError, match="'summary' has an invalid JSON Schema"):
+        resolve(store)
+
+
+def test_a_failed_lookup_is_not_reported_as_an_authoring_mistake():
+    store = ContractStore()
+    store.get_skill = lambda _: (_ for _ in ()).throw(RuntimeError("DB unavailable"))
+    with pytest.raises(OutputContractResolutionError) as raised:
+        resolve(store)
+    assert not isinstance(raised.value, InvalidOutputDeclarationError)
 
 
 SCHEMA_ONLY_ALTERNATIVES = [

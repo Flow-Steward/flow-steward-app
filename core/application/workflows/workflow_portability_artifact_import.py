@@ -17,6 +17,7 @@ from typing import Any
 
 from core.application.registry.catalog_categories import known_catalog_category
 from core.application.registry.db_store_common import RegistryCreateConflictError
+from core.application.registry.skill_io_structures import OWN_STRUCTURE_PREFIX
 from core.application.workflows.workflow_portability_artifacts import (
     DEFINITION_KINDS,
     DEFINITIONS_KEY,
@@ -47,7 +48,7 @@ _EXTENSION_ID_PREFIX = "extension."
 _RESERVED_ID_PREFIXES = {
     "agent": (_EXTENSION_ID_PREFIX,),
     "skill": (_EXTENSION_ID_PREFIX,),
-    "data_contract": ("auto.", _EXTENSION_ID_PREFIX),
+    "data_contract": ("auto.", OWN_STRUCTURE_PREFIX, _EXTENSION_ID_PREFIX),
 }
 _TABLES = {
     "agent": ("registry_agents", "agent_id"),
@@ -625,7 +626,9 @@ class WorkflowPortabilityArtifactImportMixin:
                     "required": bool(row.get("required", False)),
                 }
                 contract_id = _text(row.get("contract_id"))
-                if contract_id:
+                if row.get("schema"):
+                    field["schema"] = _as_dict(row.get("schema"))
+                elif contract_id:
                     field["contract_id"] = contract_targets.get(contract_id, contract_id)
                 fields.append(field)
             return fields

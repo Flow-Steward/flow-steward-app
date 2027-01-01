@@ -2,6 +2,8 @@ import { fallbackContext, type I18nContextValue } from "@/lib/i18n/context";
 import type { ReactNode } from "react";
 import { normalizeString, parseLines, type EntityForm, type RegistryEntity } from "./catalog-surface-helpers";
 
+import { exampleProblemText, structureFromExample, structureToSchema, type StructureKind } from "./structure-model";
+
 const SLUG_IDENTIFIER_PATTERN = /^[a-z][a-z0-9_]*$/;
 const DOTTED_IDENTIFIER_PATTERN = /^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)*$/;
 
@@ -9,6 +11,7 @@ function identifierLabel(label: string, t: I18nContextValue["t"]): string {
   if (label === "Agent ID") return t("react.registry.display_agent_id", "Agent ID");
   if (label === "Tool ID") return t("react.registry.display_tool_id", "Tool ID");
   if (label === "Skill ID") return t("react.registry.display_skill_id", "Skill ID");
+  if (label === "Structure ID") return t("react.registry.structure_id", "Structure ID");
   return label;
 }
 
@@ -81,6 +84,8 @@ export type CreatePayloadContext = {
   guardrailSeverity: "error" | "warning";
   idKey: string;
   skillInstructions: string;
+  structureExample: string;
+  structureKind: StructureKind;
   toolImplementationType: string;
   toolPrompt: string;
 };
@@ -156,6 +161,26 @@ function buildSkillPayload(basePayload: RegistryEntity, context: CreatePayloadCo
   };
 }
 
+function buildStructurePayload(context: CreatePayloadContext, t: I18nContextValue["t"] = fallbackContext.t): RegistryEntity {
+  const displayName = requireDisplayName(context.createForm.display_name, t);
+  const contractId = requireSlugIdentifier(context.createForm.identifier, "Structure ID", t);
+  let schema: RegistryEntity = {};
+  // Without an example the structure opens empty, to fill in on its own page.
+  if (context.structureExample.trim()) {
+    const result = structureFromExample(context.structureExample, context.structureKind);
+    if ("problem" in result) throw new Error(exampleProblemText(result.problem, t));
+    schema = structureToSchema(result.draft, context.structureKind) ?? {};
+  }
+  return {
+    contract_id: contractId,
+    display_name: displayName,
+    description: normalizeString(context.createForm.description),
+    kind: context.structureKind,
+    schema,
+    enabled: true,
+  };
+}
+
 function parseGuardrailConfig(rawConfig: string, t: I18nContextValue["t"] = fallbackContext.t): RegistryEntity {
   if (!rawConfig) return { patterns: [] };
   try {
@@ -196,6 +221,7 @@ export function buildCreatePayload(basePayload: RegistryEntity, context: CreateP
   if (context.endpoint === "/api/agents") return buildAgentPayload(basePayload, context, t);
   if (context.endpoint === "/api/tools") return buildToolPayload(basePayload, context, t);
   if (context.endpoint === "/api/skills") return buildSkillPayload(basePayload, context, t);
+  if (context.endpoint === "/api/data-contracts") return buildStructurePayload(context, t);
   if (context.endpoint === "/api/guardrails") return buildGuardrailPayload(basePayload, context, t);
   return basePayload;
 }

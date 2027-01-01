@@ -572,29 +572,6 @@ class EventCommandServiceWebhookMixin:
                 },
                 event_id=str((event or {}).get("event_id") or "").strip() or None,
             )
-            if hasattr(bl, "enqueue_domain_event"):
-                bl.enqueue_domain_event(
-                    event_type=command.event_type,
-                    aggregate_type="job" if job_id is not None else "workflow",
-                    aggregate_id=str(job_id if job_id is not None else resolved_workflow_id or ""),
-                    payload={
-                        "job_id": job_id,
-                        "workflow_id": resolved_workflow_id or None,
-                        "source": command.source,
-                        "source_id": command.source_id,
-                        "event_key": command.event_key,
-                        "payload": command.payload,
-                    },
-                    account_id=resolved_scope.account_id,
-                    project_id=resolved_project_id,
-                    workflow_id=resolved_workflow_id or None,
-                    job_id=job_id,
-                    severity=str((command.payload or {}).get("severity") or "info"),
-                    summary=str((event_envelope or {}).get("summary") or command.event_type),
-                    actor=(event_envelope or {}).get("actor"),
-                    envelope=event_envelope,
-                    correlation_id=normalized_correlation_id,
-                )
             reactions: list[dict[str, Any]] = []
             approval_resolution: dict[str, Any] | None = None
             if isinstance(event, dict) and not bool(event.get("processed")):

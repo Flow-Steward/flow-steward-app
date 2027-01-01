@@ -154,8 +154,6 @@ function registryEntityRoute(entityType: string, entityId: string): string {
   if (normalizedType === "workflow") return `/registry/workflows/${normalizedId}`;
   if (normalizedType === "guardrail") return `/registry/guardrails/${normalizedId}`;
   if (normalizedType === "data_contract") return `/registry/data-contracts/${normalizedId}`;
-  if (normalizedType === "field") return `/registry/fields/${normalizedId}`;
-  if (normalizedType === "published_block") return `/registry/published-blocks/${normalizedId}`;
   return "";
 }
 

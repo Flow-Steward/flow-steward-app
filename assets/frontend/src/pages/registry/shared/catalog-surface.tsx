@@ -11,7 +11,7 @@ import { useCallback, useContext, useDeferredValue, useMemo, useRef, useState } 
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
-import { Link, useHref, useNavigate } from "react-router";
+import { useHref, useNavigate } from "react-router";
 
 import { fetchJson } from "@/lib/http/client";
 import {
@@ -23,7 +23,8 @@ import {
   type McpProjectedToolDeletePlan,
   toggleRegistryEntity,
 } from "@/pages/registry/shared/api";
-import { registryConflictFromError, type RegistryConflict } from "@/pages/registry/shared/registry-conflict";
+import type { StructureKind } from "@/pages/registry/shared/structure-model";
+import { registryConflictFromError, registryDeleteErrorMessage, type RegistryConflict } from "@/pages/registry/shared/registry-conflict";
 import { buildGridConfig } from "@/pages/registry/shared/catalog-grid-config";
 import { McpToolDeletePlanModal } from "@/pages/registry/shared/mcp-tool-delete-plan-modal";
 import {
@@ -73,7 +74,6 @@ type RegistryCatalogSurfaceProps = {
   listGridId?: string;
   readOnlyNotice?: string;
   readOnly?: boolean;
-  secondaryLinks?: Array<{ label: string; to: string }>;
   title: string;
 };
 
@@ -119,7 +119,6 @@ export function RegistryCatalogSurface({
   listGridId,
   readOnlyNotice,
   readOnly = false,
-  secondaryLinks = [],
   title,
 }: Readonly<RegistryCatalogSurfaceProps>) {
   const { t } = useI18n();
@@ -138,6 +137,7 @@ export function RegistryCatalogSurface({
   const statusFilter = activeFilters.status || "";
   const [rowMenu, setRowMenu] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
+  const [deleteError, setDeleteError] = useState("");
   const [message, setMessage] = useState("");
   const [mcpDeletePlan, setMcpDeletePlan] = useState<McpProjectedToolDeletePlan | null>(null);
   const [mcpDeleteError, setMcpDeleteError] = useState("");
@@ -155,6 +155,9 @@ export function RegistryCatalogSurface({
   const [toolImplementationType, setToolImplementationType] = useState("internal");
 
   const [skillInstructions, setSkillInstructions] = useState("");
+
+  const [structureKind, setStructureKind] = useState<StructureKind>("json");
+  const [structureExample, setStructureExample] = useState("");
 
   const [guardrailMode, setGuardrailMode] = useState<"deterministic" | "semantic">("deterministic");
   const [guardrailRuleType, setGuardrailRuleType] = useState("forbidden_patterns");
@@ -235,9 +238,10 @@ export function RegistryCatalogSurface({
     () => contractQuery.data ? applyContractValidation(rows, contractQuery.data) : rows,
     [contractQuery.data, rows],
   );
+  const deleteUses = normalizeString(displayRows.find((row) => row._entity_id === deleteTarget)?._used_by);
   const showsIdentifierField = endpoint !== "/api/guardrails";
-  const requiresIdentifier = endpoint === "/api/agents" || endpoint === "/api/tools" || endpoint === "/api/skills";
-  // Agents, tools and skills: the user names the entry and the ID is prefilled from that name.
+  const requiresIdentifier = ["/api/agents", "/api/tools", "/api/skills", "/api/data-contracts"].includes(endpoint);
+  // Agents, tools, skills and structures: the user names the entry and the ID is prefilled from that name.
   const derivesIdentifier = requiresIdentifier;
   const requiresDisplayName = requiresIdentifier || endpoint === "/api/guardrails";
   const guardrailAgentIdSet = useMemo(() => new Set(guardrailAgentIds), [guardrailAgentIds]);
@@ -308,6 +312,8 @@ export function RegistryCatalogSurface({
     setToolPrompt("");
     setToolImplementationType("internal");
     setSkillInstructions("");
+    setStructureKind("json");
+    setStructureExample("");
     setGuardrailMode("deterministic");
     setGuardrailRuleType("forbidden_patterns");
     setGuardrailSeverity("warning");
@@ -450,6 +456,7 @@ export function RegistryCatalogSurface({
         })());
         return;
       }
+      setDeleteError("");
       setDeleteTarget(entityId);
     }
   }
@@ -459,6 +466,7 @@ export function RegistryCatalogSurface({
       return;
     }
     setMessage("");
+    setDeleteError("");
     setPending("delete");
     try {
       await deleteRegistryEntity(endpoint, deleteTarget);
@@ -466,7 +474,7 @@ export function RegistryCatalogSurface({
       setDeleteTarget(null);
       await refreshList();
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : t("react.registry.failed_to_delete_entity", "Failed to delete entity."));
+      setDeleteError(registryDeleteErrorMessage(error, t));
     } finally {
       setPending(null);
     }
@@ -514,14 +522,14 @@ export function RegistryCatalogSurface({
             .sort((left, right) => left.label.localeCompare(right.label)),
         };
       }),
-      {
+      ...(endpoint === "/api/data-contracts" ? [] : [{
         key: "status",
         label: t("extensions.runtime.status", "Status"),
         options: [
           { label: t("settings.mcp.status.enabled", "Enabled"), value: "enabled" },
           { label: t("react.registry.disabled", "Disabled"), value: "disabled" },
         ],
-      },
+      }]),
     ],
     [activeFilters, displayRows, endpoint, t],
   );
@@ -590,6 +598,8 @@ export function RegistryCatalogSurface({
         guardrailSeverity,
         idKey,
         skillInstructions,
+        structureExample,
+        structureKind,
         toolImplementationType,
         toolPrompt,
       }, t);
@@ -641,22 +651,11 @@ export function RegistryCatalogSurface({
       {t("react.registry.new_value0", "New {value0}", { value0: createLabel })}
     </button>
   ));
-  const headerAction = renderWhen(Boolean(secondaryLinks.length || createButton), (
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        {secondaryLinks.map((link) => (
-          <Link className="fs-button secondary" key={`${link.to}:${link.label}`} to={link.to}>
-            {link.label}
-          </Link>
-        ))}
-        {createButton}
-      </div>
-    ));
-
   return (
     <PageContainer width="wide">
       <section className="fs-panel-stack">
         <DsPageHeader
-          action={headerAction}
+          action={createButton}
           description={description}
           eyebrow={t("trash.category.registry", "Registry")}
           title={title}
@@ -701,7 +700,11 @@ export function RegistryCatalogSurface({
         <DsDialog
           busy={pending === "delete"}
           closeLabel={t("react.registry.close_delete_confirmation", "Close delete confirmation")}
-          description={t("react.registry.the_entry_is_removed_from_this_registry_anything_already_referencing_it_keeps_its_recorded_copy", "The entry is removed from this registry. Anything already referencing it keeps its recorded copy.")}
+          description={deleteUses
+            ? t("react.registry.structure_delete_in_use", "This structure is in use and cannot be deleted.")
+            : endpoint === "/api/skills"
+            ? t("react.registry.delete_skill_description", "The skill is removed from this registry. A skill that an agent or a workflow step still uses can’t be deleted.")
+            : t("react.registry.the_entry_is_removed_from_this_registry_anything_already_referencing_it_keeps_its_recorded_copy", "The entry is removed from this registry. Anything already referencing it keeps its recorded copy.")}
           eyebrow={t("trash.category.registry", "Registry")}
           footer={
             <>
@@ -715,9 +718,9 @@ export function RegistryCatalogSurface({
                 type="button"
               >
                 {t("extensions.repeater.cancel", "Cancel")}</button>
-              <Button busy={pending === "delete"} busyLabel={t("react.workflows.deleting_variant_43b5894c", "Deleting…")} onClick={() => ignoreAsyncResult(confirmDeleteEntity())} type="button" variant="danger">
+              {deleteUses ? null : <Button busy={pending === "delete"} busyLabel={t("react.workflows.deleting_variant_43b5894c", "Deleting…")} onClick={() => ignoreAsyncResult(confirmDeleteEntity())} type="button" variant="danger">
                 {t("settings.model_providers.delete", "Delete")}
-              </Button>
+              </Button>}
             </>
           }
           onClose={() => {
@@ -728,7 +731,9 @@ export function RegistryCatalogSurface({
           title={t("react.registry.delete_value0", "Delete {value0}", { value0: deleteTarget || "entry" })}
           variant="confirm"
         >
-          <DsAlert tone="danger" title={t("react.registry.this_moves_value0_to_trash", "This moves {value0} to Trash.", { value0: deleteTarget || t("react.registry.display_the_entry", "the entry") })} />
+          {deleteUses
+            ? <DsAlert tone="warning" title={t("react.registry.structure_delete_in_use_help", "Remove it from these first: {names}", { names: deleteUses })} />
+            : <DsAlert tone="danger" title={deleteError || t("react.registry.this_moves_value0_to_trash", "This moves {value0} to Trash.", { value0: deleteTarget || t("react.registry.display_the_entry", "the entry") })} />}
         </DsDialog>
 
         {renderWhen(effectiveReadOnly, (
@@ -770,6 +775,10 @@ export function RegistryCatalogSurface({
             toolPrompt,
             setSkillInstructions,
             skillInstructions,
+            setStructureKind,
+            structureKind,
+            setStructureExample,
+            structureExample,
             setGuardrailMode,
             guardrailMode,
             guardrailPromptText,

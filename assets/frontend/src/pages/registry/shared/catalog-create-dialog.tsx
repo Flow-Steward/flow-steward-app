@@ -8,6 +8,7 @@ import { identifierFromName } from "@/lib/utils/identifier-from-name";
 import type { EntityForm, RegistryEntity } from "./catalog-surface-helpers";
 import type { RegistryConflict } from "./registry-conflict";
 import { SaveErrorAlert } from "./save-feedback";
+import { structureExamplePlaceholder, type StructureKind } from "./structure-model";
 import { renderWhen, type AgentModelRoute } from "./catalog-create-payload";
 import {
   GuardrailRuleEditor,
@@ -50,6 +51,10 @@ type RegistryCreateDialogProps = {
   toolPrompt: string;
   setSkillInstructions: (value: string) => void;
   skillInstructions: string;
+  setStructureKind: (value: StructureKind) => void;
+  structureKind: StructureKind;
+  setStructureExample: (value: string) => void;
+  structureExample: string;
   setGuardrailMode: (value: "deterministic" | "semantic") => void;
   guardrailMode: "deterministic" | "semantic";
   guardrailPromptText: string;
@@ -103,6 +108,10 @@ export function RegistryCreateDialog({
   toolPrompt,
   setSkillInstructions,
   skillInstructions,
+  setStructureKind,
+  structureKind,
+  setStructureExample,
+  structureExample,
   setGuardrailMode,
   guardrailMode,
   guardrailPromptText,
@@ -332,6 +341,39 @@ export function RegistryCreateDialog({
                   </div>
                 ))}
 
+                {renderWhen(endpoint === "/api/data-contracts", (
+                  <>
+                    <div className="fs-field">
+                      <span className="fs-field-label">{t("trash.columns.type", "Type")}</span>
+                      <DsSelect
+                        ariaLabel={t("trash.columns.type", "Type")}
+                        onChange={(value) => setStructureKind(value === "list" ? "list" : "json")}
+                        options={[
+                          { value: "json", label: t("react.registry.structure_kind_json", "JSON object") },
+                          { value: "list", label: t("react.registry.structure_kind_list", "List") },
+                        ]}
+                        value={structureKind}
+                      />
+                    </div>
+                    <div className="fs-field">
+                      <label className="fs-field-label" htmlFor="create-structure-example">
+                        {t("react.registry.structure_example_optional", "Example JSON (optional)")}</label>
+                      <textarea
+                        aria-describedby="create-structure-example-help"
+                        className="fs-textarea fs-code-value min-h-48"
+                        id="create-structure-example"
+                        onChange={(event) => setStructureExample(event.target.value)}
+                        placeholder={structureExamplePlaceholder(structureKind)}
+                        spellCheck={false}
+                        value={structureExample}
+                      />
+                      <span className="fs-field-helper" id="create-structure-example-help">
+                        {t("react.registry.structure_example_help", "Field names and types are taken from the example. You can correct them afterwards.")}
+                      </span>
+                    </div>
+                  </>
+                ))}
+
                 {renderWhen(endpoint === "/api/guardrails", (
                   <>
                     <div className="grid gap-3 md:grid-cols-3">
@@ -421,11 +463,13 @@ export function RegistryCreateDialog({
                   </>
                 ))}
 
-                <DsCheckbox
-                  checked={createForm.enabled}
-                  onChange={(checked) => setCreateForm((current) => ({ ...current, enabled: checked }))}
-                >
-                  {t("settings.mcp.status.enabled", "Enabled")}</DsCheckbox>
+                {renderWhen(endpoint !== "/api/data-contracts", (
+                  <DsCheckbox
+                    checked={createForm.enabled}
+                    onChange={(checked) => setCreateForm((current) => ({ ...current, enabled: checked }))}
+                  >
+                    {t("settings.mcp.status.enabled", "Enabled")}</DsCheckbox>
+                ))}
 
                 {createConflict ? (
                   <SaveErrorAlert

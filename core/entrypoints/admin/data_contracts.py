@@ -9,6 +9,7 @@ from typing import Annotated
 from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
 
+from core.application.registry.skill_io_structures import is_own_structure_id
 from core.entrypoints.admin._registry_scope import (
     request_scope,
     require_default_registry_account,
@@ -30,10 +31,20 @@ def _get_db():
     return rm.db_store
 
 
+def _require_shared_contract(contract_id: str) -> None:
+    """A structure a skill describes for its own field is edited on the skill only."""
+    if is_own_structure_id(contract_id):
+        raise HTTPException(status_code=404, detail=f"Data contract '{contract_id}' not found")
+
+
 def _validate_data_contract_payload(payload: dict) -> None:
     contract_id = str(payload.get("contract_id") or "").strip()
     if not contract_id:
         raise HTTPException(status_code=400, detail="contract_id is required")
+    if is_own_structure_id(contract_id):
+        raise HTTPException(
+            status_code=400, detail="This contract_id is reserved for structures of skill fields"
+        )
     display_name = str(payload.get("display_name") or "").strip()
     if not display_name:
         raise HTTPException(status_code=400, detail="display_name is required")
@@ -52,6 +63,17 @@ def _validate_data_contract_payload(payload: dict) -> None:
         raise HTTPException(
             status_code=400, detail="list data contracts must use schema.type=array"
         )
+
+
+def _with_uses(row: dict, uses: list[dict]) -> dict:
+    """The contract with every place that names it."""
+    skills = {use["entity_id"] for use in uses if use["entity_type"] == "skill"}
+    return {
+        **row,
+        "skill_count": len(skills),
+        "use_count": len({(use["entity_type"], use["entity_id"]) for use in uses}),
+        "uses": uses,
+    }
 
 
 class DataContractSave(BaseModel):
@@ -91,7 +113,12 @@ class DataContractPatch(BaseModel):
 def list_data_contracts(request: Request, enabled_only: Annotated[bool, Query()] = False):
     require_default_registry_account(request_scope(request))
     db = _get_db()
-    return db.list_data_contracts(enabled_only=enabled_only)
+    uses = db.list_contract_uses()
+    return [
+        _with_uses(row, uses.get(str(row.get("contract_id") or ""), []))
+        for row in db.list_data_contracts(enabled_only=enabled_only)
+        if not is_own_structure_id(row.get("contract_id"))
+    ]
 
 
 @router.get(
@@ -105,11 +132,12 @@ def list_data_contracts(request: Request, enabled_only: Annotated[bool, Query()]
 )
 def get_data_contract(contract_id: str, request: Request):
     require_default_registry_account(request_scope(request))
+    _require_shared_contract(contract_id)
     db = _get_db()
     row = db.get_data_contract(contract_id)
     if not row:
         raise HTTPException(status_code=404, detail=f"Data contract '{contract_id}' not found")
-    return row
+    return _with_uses(row, db.list_contract_uses().get(contract_id, []))
 
 
 @router.post(
@@ -127,7 +155,7 @@ def create_data_contract(body: DataContractSave, request: Request):
     existing = db.get_data_contract(body.contract_id, include_trashed=True)
     if existing:
         raise HTTPException(
-            status_code=409, detail=f"Data contract '{body.contract_id}' already exists"
+            status_code=409, detail=f"A structure with the ID '{body.contract_id}' already exists"
         )
     payload = body.model_dump(by_alias=True)
     _validate_data_contract_payload(payload)
@@ -165,6 +193,7 @@ def update_data_contract(contract_id: str, body: DataContractSave, request: Requ
 )
 def patch_data_contract(contract_id: str, body: DataContractPatch, request: Request):
     require_default_registry_account(request_scope(request))
+    _require_shared_contract(contract_id)
     db = _get_db()
     existing = db.get_data_contract(contract_id)
     if not existing:
@@ -189,6 +218,7 @@ def patch_data_contract(contract_id: str, body: DataContractPatch, request: Requ
 )
 def toggle_data_contract(contract_id: str, request: Request):
     require_default_registry_account(request_scope(request))
+    _require_shared_contract(contract_id)
     db = _get_db()
     try:
         enabled = db.toggle_data_contract(contract_id)
@@ -208,7 +238,17 @@ def toggle_data_contract(contract_id: str, request: Request):
 )
 def delete_data_contract(contract_id: str, request: Request):
     require_default_registry_account(request_scope(request))
+    _require_shared_contract(contract_id)
     db = _get_db()
+    # A step whose linked contract is gone fails, so a used one stays.
+    names = dict.fromkeys(
+        use["display_name"] for use in db.list_contract_uses().get(contract_id, [])
+    )
+    if names:
+        raise HTTPException(
+            status_code=409,
+            detail=f"This structure is in use and cannot be deleted. Used in: {', '.join(names)}",
+        )
     try:
         db.delete_data_contract(contract_id, author=request_scope(request).actor_name)
     except KeyError as exc:

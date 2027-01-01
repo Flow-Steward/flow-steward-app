@@ -23,11 +23,15 @@ export type ProviderTriggerCatalogEntry = {
   config_schema?: unknown;
   description?: string;
   display_name?: string;
+  extension_id?: string | null;
   provider_key?: string;
   ui_schema?: unknown;
 };
 export type ProviderTriggerUiField = {
+  /** For a `project_connection` field: the extension's connection types it accepts. */
+  connection_type_ids?: unknown;
   field_id?: unknown;
+  help_text?: unknown;
   label?: unknown;
   name?: unknown;
   options?: Array<{ label?: unknown; value?: unknown }>;

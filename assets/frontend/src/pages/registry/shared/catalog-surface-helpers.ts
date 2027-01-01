@@ -64,6 +64,11 @@ export function registryListPath(endpoint: string): string {
   return firstStringFromUnknownValue([endpoint, ""]).replace(/^\/api/, "/registry");
 }
 
+/** Kept by the platform or an extension, so a person only reads it. */
+export function isPlatformStructure(contract: RegistryEntity): boolean {
+  return contract.projection_mode !== "manual" || Boolean(contract.derived_from_kind);
+}
+
 export function modalIdForEndpoint(endpoint: string): string {
   if (endpoint === "/api/tools") return "modal-create-tool";
   if (endpoint === "/api/skills") return "modal-create-cap";
@@ -242,62 +247,24 @@ export function buildGridRows(
   }
 
   if (endpoint === "/api/data-contracts") {
-    return items.map((item) => {
+    // A generated shape says "any JSON": it stands for a structure that is not set.
+    return items.filter((item) => item.derived_from_kind !== "field_shape").map((item) => {
       const contractId = normalizeString(item.contract_id || item.id);
       const schema = objectOrEmpty(item.schema_json || item.schema);
-      const schemaProperties = objectOrEmpty(schema.properties);
-      const schemaFieldCount = Object.keys(schemaProperties).length;
+      const node = schema.properties ? schema : objectOrEmpty(schema.items);
+      const properties = objectOrEmpty(node.properties);
+      // The database keeps the order of `required` only, as the structure page shows it.
+      const required = Array.isArray(node.required) ? node.required.filter((name) => String(name) in properties) : [];
+      const fields = [...new Set([...required.map(String), ...Object.keys(properties)])];
       return {
         ...item,
         _entity_id: contractId,
-        _schema_summary: schemaFieldCount
-          ? `${schemaFieldCount} fields`
-          : normalizeString(schema.type) || "schema",
-        _tags_summary:
-          Array.isArray(item.tags) && item.tags.length
-            ? item.tags.map((tag) => normalizeString(tag)).filter(isTruthy).join(", ")
-            : "none",
-        _projection_label: normalizeString(item.projection_mode) === "derived" ? "derived" : "manual",
-        _sync_label:
-          normalizeString(item.sync_status) || (item.enabled === false ? "disabled" : "active"),
+        _fields: fields.join(", "),
+        _kind_label: item.kind === "list" ? t("react.registry.structure_kind_list", "List") : "JSON",
+        _used_by: Array.isArray(item.uses) ? [...new Set(item.uses.map((use) => normalizeString(objectOrEmpty(use).display_name)))].join(", ") : "",
+        _use_count: typeof item.use_count === "number" ? item.use_count : 0,
+        _deletable: !isPlatformStructure(item),
         _enabled_label: item.enabled === false ? "disabled" : "enabled",
-      };
-    });
-  }
-
-  if (endpoint === "/api/fields") {
-    return items.map((item) => {
-      const fieldKey = normalizeString(item.field_key || item.id);
-      return {
-        ...item,
-        _entity_id: fieldKey,
-        _contract_label: normalizeString(item.data_contract_id) || "none",
-        _source_label: normalizeString(item.created_from_kind) || "manual",
-        _projection_label: normalizeString(item.projection_mode) === "derived" ? "derived" : "manual",
-        _sync_label:
-          normalizeString(item.sync_status) || (item.enabled === false ? "disabled" : "active"),
-        _manual_label: item.manual_allowed === false ? "blocked" : "allowed",
-        _enabled_label: item.enabled === false ? "disabled" : "enabled",
-      };
-    });
-  }
-
-  if (endpoint === "/api/published-blocks") {
-    return items.map((item) => {
-      const blockKey = normalizeString(item.block_key || item.id);
-      const inputCount = Number(item._input_count || (Array.isArray(item.inputs) ? item.inputs.length : 0) || 0);
-      const outputCount = Number(
-        item._output_count || (Array.isArray(item.outputs) ? item.outputs.length : 0) || 0,
-      );
-      return {
-        ...item,
-        _entity_id: blockKey,
-        _family_label: normalizeString(item.family) || "none",
-        _projection_label: normalizeString(item.projection_mode) === "derived" ? "derived" : "manual",
-        _sync_label:
-          normalizeString(item.sync_status) || (item.enabled === false ? "disabled" : "active"),
-        _enabled_label: item.enabled === false ? "disabled" : "enabled",
-        _io_summary: `${inputCount} in / ${outputCount} out`,
       };
     });
   }

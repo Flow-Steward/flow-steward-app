@@ -32,7 +32,8 @@
     "20261122140000_system_email_sender.sql": "1b5f48fca988fb895b2697304b38095f0fb4fb647aa1a444dd2bb78b3047e19d",
     "20261122150000_connection_credentials_from.sql": "9b58579112610e20ace6c5dd1d35937c07126a04d8c57849f435876a8484f318",
     "20261203120000_jobs_queue_delivery_count_columns.sql": "5007e12dfdb48f4324dd6e236dac5621b1b6f1a5e433a087f7afa787baef1e04",
-    "20261204180000_jobs_resume_claim_and_attention_order.sql": "49c45cc03a7e56d1da3c1b8f60bde265a929084a615f89394be096630a19c9de"
+    "20261204180000_jobs_resume_claim_and_attention_order.sql": "49c45cc03a7e56d1da3c1b8f60bde265a929084a615f89394be096630a19c9de",
+    "20261231120000_delete_unread_domain_event_outbox_rows.sql": "227883fe6df128199b50d33977abbdb27759d11f4380d288b40769ed1c49f232"
   },
   "released_baseline_fingerprints": [
     "1e11d7a421ff40ebbfd3fd910a04daad48439bee36a1f56930e331823cecfe7b",

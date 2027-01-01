@@ -116,8 +116,6 @@ def search_postgres_sources(
                 "extensions",
                 "guardrails",
                 "data_contracts",
-                "fields",
-                "published_blocks",
                 "datasets",
                 "saved_queries",
                 "data_connections",

@@ -319,9 +319,9 @@ def test_workflow_capture_preserves_generic_json_scalar_and_rejects_precise_obje
     assert response_field == {**expected_response, "description": "Authored output details"}
     assert message["status"] == ("fail" if precise else "pass"), message
     if precise:
-        assert (
-            f"Invalid type or value for output '{field}'"
-            in message["artifacts"]["_contract_errors"]
+        assert any(
+            error.startswith(f"Invalid type or value for output '{field}'")
+            for error in message["artifacts"]["_contract_errors"]
         )
         assert message["output_contract"] is None
     else:
@@ -404,7 +404,10 @@ def test_linked_authored_schema_is_captured_before_mutation_and_refreshed_next_a
     second = wrapped(state)["agent_messages"][-1]
     assert second["status"] == "fail", second
     assert second["output_contract"] is None
-    assert f"Invalid type or value for output '{field}'" in second["errors"]
+    assert any(
+        error.startswith(f"Invalid type or value for output '{field}'")
+        for error in second["errors"]
+    )
 
 
 @pytest.mark.parametrize(

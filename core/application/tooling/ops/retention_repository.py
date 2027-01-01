@@ -5,11 +5,11 @@ from __future__ import annotations
 from typing import Any
 
 from core.application.auth.config import DEFAULT_ACCOUNT_ID
-from core.infrastructure.db.checkpoint_history import prune_threads_to_latest
 from core.application.tooling.ops.retention_cleanup_common import (
     psycopg_runtime,
     system_settings_store,
 )
+from core.infrastructure.db.checkpoint_history import prune_threads_to_latest
 
 _TERMINAL_JOB_STATUSES = [
     "completed",
@@ -55,7 +55,7 @@ _NON_REVISION_CHANGELOG_SQL = (
 )
 
 
-def _count(cur, sql: str, params: tuple[Any, ...]) -> int:
+def _count(cur, sql: str, params: tuple[Any, ...] | dict[str, Any]) -> int:
     cur.execute(sql, params)
     row = cur.fetchone()
     return int(row[0] if row else 0)

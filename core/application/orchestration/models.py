@@ -14,6 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 from core.application.registry.output_contract_fields import (
     response_field_json_schema as _contract_field_json_schema,
 )
+from core.application.registry.skill_io_structures import in_required_order
 
 CANONICAL_PHASE_STATUSES = ("pass", "fail", "blocked", "escalate")
 PROJECT_ID_POSITIVE_ERROR = "project_id must be > 0"
@@ -153,6 +154,7 @@ def build_phase_result_json_schema(outputs: list[dict] | None = None) -> dict:
                 str(row.get("description") or ""),
                 contract_schema if isinstance(contract_schema, dict) else None,
             )
+        field_schema = in_required_order(field_schema)
         if not bool(row.get("required", True)):
             field_schema = {"anyOf": [field_schema, {"type": "null"}]}
         artifact_properties[name] = field_schema

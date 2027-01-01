@@ -472,7 +472,10 @@ def test_wrapper_preserves_generic_json_scalar_and_rejects_precise_object(
     assert message["status"] == ("fail" if precise else "pass"), message
     if precise:
         assert message["output_contract"] is None
-        assert "Invalid type or value for output 'summary'" in message["errors"]
+        assert any(
+            error.startswith("Invalid type or value for output 'summary'")
+            for error in message["errors"]
+        )
     else:
         assert message["artifacts"]["summary"] == value
         assert message["output_contract"] is not None
